@@ -6,7 +6,8 @@ Rapier physics, TypeScript, Vite.
 **Status: playable, first realistic stretch.** The road, sky, light and plants use scanned materials and an
 action-camera look. The bike, rider and vehicles are still simple built shapes, the sound is a placeholder
 synthesiser, and crashes end in a plain "Crashed" card. Graphics presets (High, Medium, Low) are in the
-`T` panel; `F3` shows the frame rate. `?quality=` and `?sky=dusk` override them.
+Settings panel (`T`). Debug mode (`F3` or the title screen) shows live numbers, and the performance test there
+finds what is slowest. `?quality=` and `?sky=dusk` override them.
 
 ## Controls
 

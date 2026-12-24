@@ -12,6 +12,11 @@
     <section class="screen" data-for="title">
       <h1>Modulo<br />Bikers</h1>
       <button id="start" type="button">Ride <kbd>Enter</kbd></button>
+      <div class="tools">
+        <button type="button" class="quiet" data-act="tuning">Settings</button>
+        <button type="button" class="quiet" data-act="debug" aria-pressed="false">Debug mode</button>
+        <button type="button" class="quiet" data-act="test">Performance test</button>
+      </div>
       <p class="note">Early version. Keyboard or gamepad.</p>
     </section>
     <section class="screen" data-for="crashed">
@@ -23,7 +28,28 @@
     <section class="screen" data-for="paused">
       <h2>Paused</h2>
       <button id="resume" type="button">Resume <kbd>Esc</kbd></button>
+      <div class="tools">
+        <button type="button" class="quiet" data-act="tuning">Settings</button>
+        <button type="button" class="quiet" data-act="debug" aria-pressed="false">Debug mode</button>
+        <button type="button" class="quiet" data-act="test">Performance test</button>
+      </div>
     </section>
+    <section class="screen" data-for="testing">
+      <p id="test-label"></p>
+      <button type="button" class="quiet" data-act="test">Stop test</button>
+    </section>
+    <section class="screen wide" data-for="results">
+      <h2>Results</h2>
+      <p id="test-verdict"></p>
+      <table>
+        <thead><tr><th>Test</th><th>Average fps</th><th>Slowest fps</th><th>Script</th><th>Graphics</th></tr></thead>
+        <tbody id="test-rows"></tbody>
+      </table>
+      <p id="test-device"></p>
+      <button id="test-copy" type="button">Copy results</button>
+      <button type="button" class="quiet" data-act="test-done">Close</button>
+    </section>
+    <button id="pause-touch" type="button" data-act="pause" aria-label="Pause">Pause</button>
     <aside id="controls">
       <dl>
         <div><dt>Throttle, brake</dt><dd><kbd>W</kbd> <kbd>S</kbd></dd></div>
@@ -40,7 +66,7 @@
     </aside>
     <div id="hud" hidden><span id="hud-speed"></span><span id="hud-gear"></span></div>
     <output id="toast"></output>
-    <pre id="perf" hidden></pre>
+    <div id="perf" hidden><pre id="perf-text"></pre><canvas id="perf-graph" width="240" height="54"></canvas></div>
     <p id="fatal" role="alert" hidden></p>
     <script type="module" src="/src/main.ts"></script>
   </body>

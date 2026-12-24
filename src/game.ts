@@ -5,6 +5,7 @@ import { Bike, type Controls, type CrashKind } from './bike/bike';
 import { BikeModel } from './bike/model';
 import { CameraRig, VIEWS } from './camera/rig';
 import { approach, clamp, damp } from './core/math';
+import { debugSaved, Overlay, PerfTest, saveDebug } from './debug';
 import { Input, type Action } from './input/input';
 import type { Assets } from './render/assets';
 import { Post } from './render/post';
@@ -47,8 +48,12 @@ export class Game {
   private stats = { impact: 0, top: 0, start: 0, close: 0 };
   private wreck = { time: 0, side: 1, kind: 'low-side' as CrashKind, spin: 0, carded: false };
   private passed = new Map<Vehicle, number>();
-  private showPerf = new URLSearchParams(location.search).has('perf');
-  private perf = { frames: 0, time: 0, slow: 0, scale: 1 };
+  private debug = debugSaved() || new URLSearchParams(location.search).has('perf');
+  private overlay = new Overlay(document.getElementById('perf')!, document.getElementById('perf-text')!, document.getElementById('perf-graph') as HTMLCanvasElement);
+  private perf = { frames: 0, time: 0, worst: 0, script: 0, slow: 0, scale: 1, before: 0, hold: 0 };
+  private test?: PerfTest;
+  private plain = false;
+  private began = 0;
 
   constructor(private renderer: THREE.WebGPURenderer, private backend: string, assets: Assets, private quality: Quality) {
     const spend = PRESETS[quality];
@@ -59,6 +64,8 @@ export class Game {
     this.scene.add(this.model.root, this.shade);
     this.input = new Input((a) => this.act(a));
     this.panel = createPanel({ sky: (s) => void this.loadSky(s), traffic: () => this.refill(), toast: (t) => this.ui.toast(t) });
+    for (const el of document.querySelectorAll<HTMLElement>('[data-act]')) el.addEventListener('click', () => { this.act(el.dataset.act as Action); el.blur(); });
+    this.showDebug(this.debug);
     document.getElementById('start')!.addEventListener('click', () => this.act('confirm'));
     document.getElementById('again')!.addEventListener('click', () => this.act('confirm'));
     document.getElementById('resume')!.addEventListener('click', () => this.act('pause'));
@@ -79,6 +86,7 @@ export class Game {
   }
 
   act(a: Action) {
+    if (this.test && a !== 'test' && a !== 'debug') { if (a === 'pause') this.endTest(); return; }
     const riding = this.screen === 'riding';
     if (a === 'confirm') {
       this.audio.start();
@@ -90,7 +98,46 @@ export class Game {
     else if (a === 'units') this.ui.toggleUnits();
     else if (a === 'reset' && this.screen !== 'title') this.ride();
     else if (a === 'tuning') this.panel.toggle();
-    else if (a === 'perf') { this.showPerf = !this.showPerf; if (!this.showPerf) this.ui.perf(null); }
+    else if (a === 'debug') { this.showDebug(!this.debug); saveDebug(this.debug); }
+    else if (a === 'test') { if (this.test) this.endTest(); else this.startTest(); }
+    else if (a === 'test-done' && this.screen === 'results') this.toTitle();
+  }
+  private showDebug(on: boolean) {
+    this.debug = this.overlay.visible = on;
+    for (const el of document.querySelectorAll('[data-act=debug]')) el.setAttribute('aria-pressed', String(on));
+  }
+  private toTitle() { this.screen = 'title'; this.rig.view = 'cinematic'; this.ui.show('title'); }
+
+  private startTest() {
+    this.screen = 'testing';
+    this.ui.show('testing');
+    this.rig.view = 'rider';
+    this.bike.reset(300, laneCentre(1), 40);
+    this.refill();
+    this.sky.stale = true;
+    this.test = new PerfTest(this.renderer, {
+      scale: (x) => { this.perf.scale = x; this.resize(); },
+      freezeShadows: (on) => { this.sky.frozen = on; this.sky.stale = true; },
+      hidePlants: (on) => { this.scenery.bare = on; },
+      plainPicture: (on) => { this.plain = on; },
+    }, !!this.post);
+  }
+  private endTest() {
+    this.test?.stop();
+    this.test = undefined;
+    Object.assign(this.perf, { frames: 0, time: 0, slow: 0, before: 0, hold: 0 });
+    this.toTitle();
+  }
+  private testFrame(gap: number, script: number) {
+    const t = this.test!;
+    const done = t.frame({ gap, script });
+    document.getElementById('test-label')!.textContent = `${t.label} (${Math.ceil(t.seconds)} s left)`;
+    if (!done) return;
+    const { width, height } = this.renderer.domElement;
+    this.endTest();
+    this.screen = 'results';
+    this.ui.results(t.rows.map((r) => [r.name, r.fps.toFixed(0), r.low.toFixed(0), `${r.script.toFixed(1)} ms`, r.gpu === null ? 'n/a' : `${r.gpu.toFixed(1)} ms`]), t.verdict(),
+      `${this.quality} preset, ${width} × ${height} pixels, screen ${innerWidth} × ${innerHeight} at ${devicePixelRatio}x, ${this.backend}`);
   }
 
   ride() {
@@ -173,6 +220,8 @@ export class Game {
   }
 
   frame(real: number) {
+    this.began = performance.now();
+    const gap = real * 1000;
     real = Math.min(real, 0.05);
     const c = this.input.read();
     const b = this.bike;
@@ -181,7 +230,7 @@ export class Game {
       dt *= tuning.slowmo + (1 - tuning.slowmo) * clamp((this.wreck.time - 0.7) / 0.8, 0, 1);
       this.slideOut(dt, real);
       this.traffic.update(dt, b);
-    } else if (dt > 0) this.simulate(dt, this.screen === 'title' ? this.pilot.controls(dt, b, this.traffic) : c);
+    } else if (dt > 0) this.simulate(dt, this.screen !== 'riding' ? this.pilot.controls(dt, b, this.traffic) : c);
     this.time += dt;
     if (b.slide > 0.4 && this.screen === 'riding') this.input.rumble(b.slide * 0.5, 0.3, 60);
 
@@ -198,13 +247,15 @@ export class Game {
     this.sky.follow(ahead.x - o.x, ahead.y - o.y, ahead.z - o.z, this.camera);
     this.audio.update(b, this.screen === 'riding' || (this.screen === 'crashed' && !this.wreck.carded));
     this.ui.hud(b.v, b.gear, this.screen === 'riding' && view !== 'rider');
-    this.measure(real);
+    this.measure(gap);
     this.lastFrame = this.screen === 'paused' ? 0 : dt;
   }
   render() {
     this.renderer.info.reset(); // counts every pass of one frame, shadows included
-    if (this.post) this.post.render(this.lastFrame, tuning.motionBlur, this.rig.bend);
+    if (this.post && !this.plain) this.post.render(this.lastFrame, tuning.motionBlur, this.rig.bend);
     else this.renderer.render(this.scene, this.camera);
+    this.test?.submitted();
+    this.perf.script = performance.now() - this.began;
   }
 
   private place(dt: number) {
@@ -238,21 +289,38 @@ export class Game {
   warm() { this.scenery.update(this.bike.s, this.origin, true); this.place(0); }
 
   /** Lowers the resolution when the graphics card cannot keep up. */
-  private measure(real: number) {
+  private measure(gap: number) {
     const p = this.perf;
-    p.frames++; p.time += real;
+    this.overlay.frame(gap);
+    if (this.test) this.testFrame(gap, p.script);
+    p.frames++; p.time += gap / 1000; p.worst = Math.max(p.worst, gap);
     if (p.time < 1) return;
-    const fps = p.frames / p.time;
+    const fps = p.frames / p.time, long = p.time > 3; // a long gap means the page was hidden or loading
+    if (this.debug) {
+      const { drawCalls, triangles } = this.renderer.info.render, { width, height } = this.renderer.domElement;
+      this.overlay.lines([`${fps.toFixed(0)} fps, slowest frame ${p.worst.toFixed(0)} ms`, `script ${p.script.toFixed(1)} ms`, `${width} × ${height} (${(p.scale * 100).toFixed(0)}%)`, `${drawCalls} draws, ${(triangles / 1e6).toFixed(1)}M triangles`, `${this.backend}, ${this.quality}`]);
+    }
+    p.frames = p.time = p.worst = 0;
+    if (!this.test && !long) this.adapt(fps);
+  }
+  private adapt(fps: number) {
+    const p = this.perf, min = 0.55;
+    if (p.hold > 0) { p.hold--; return; }
+    // Fewer pixels did not help, so something else is the limit (Low Power Mode locks Safari to 30): keep it sharp.
+    if (p.before && fps < p.before * 1.08) {
+      p.before = 0; p.scale = 1; p.hold = 30; this.resize();
+      if (this.screen === 'title' && fps < 40 && Math.abs(fps - 30) > 1.5 && canStepDown()) this.stepDown();
+      return;
+    }
+    p.before = 0;
     // Below 52 fps, drop straight to the resolution that should fit; climb back slowly.
     p.slow = fps > 58 ? p.slow + 1 : 0;
-    const min = 0.55;
-    if (fps < 52 && p.scale > min) { p.scale = Math.max(min, p.scale * Math.max(0.7, Math.sqrt(fps / 62))); this.resize(); }
+    if (fps < 52 && p.scale > min) { p.before = fps; p.scale = Math.max(min, p.scale * Math.max(0.7, Math.sqrt(fps / 62))); this.resize(); }
     else if (p.slow >= 6 && p.scale < 1) { p.scale = Math.min(1, p.scale + 0.08); p.slow = 0; this.resize(); }
-    // Still struggling on the title screen: choose a lighter preset before the ride starts.
-    if (this.screen === 'title' && fps < 40 && p.scale <= min && canStepDown()) setQuality(this.quality === 'high' ? 'medium' : 'low');
-    if (this.showPerf) this.ui.perf(`${fps.toFixed(0)} fps  ${(p.scale * 100).toFixed(0)}% res\n${this.renderer.info.render.drawCalls} draws  ${(this.renderer.info.render.triangles / 1e6).toFixed(2)}M tris\n${this.backend}, ${this.quality}`);
-    p.frames = p.time = 0;
+    else if (this.screen === 'title' && fps < 40 && p.scale <= min && canStepDown()) this.stepDown();
   }
+  /** Still struggling on the title screen: choose a lighter preset before the ride starts. */
+  private stepDown() { if (this.quality !== 'low') setQuality(this.quality === 'high' ? 'medium' : 'low'); }
   resize() {
     const cap = Math.sqrt(PRESETS[this.quality].pixels / (innerWidth * innerHeight));
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2, cap) * this.perf.scale);

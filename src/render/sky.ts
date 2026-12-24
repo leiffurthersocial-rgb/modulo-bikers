@@ -113,6 +113,7 @@ export class Sky {
   }
 
   /** Cascades need to be recomputed when the lens changes. */
+  /** Stops redrawing shadows, for the performance test. */ frozen = false;
   private lens = 0;
   private tick = 0;
   /** Set after a jump, when the far shadows must be redrawn at once. */ stale = true;
@@ -129,9 +130,11 @@ export class Sky {
       if (Math.abs(this.lens - camera.fov * camera.aspect) > 1.5) { this.lens = camera.fov * camera.aspect; this.shadows.updateFrustums(); this.stale = true; }
       // The furthest cascade holds only things that stand still, so it can be a few frames old.
       const last = this.shadows.lights.at(-1) as unknown as { shadow?: THREE.LightShadow } | undefined;
-      if (last?.shadow) { last.shadow.autoUpdate = false; if (this.stale || ++this.tick % 4 === 0) last.shadow.needsUpdate = true; this.stale = false; }
+      if (last?.shadow) { last.shadow.autoUpdate = false; if (!this.frozen && (this.stale || ++this.tick % 4 === 0)) last.shadow.needsUpdate = true; this.stale = false; }
+      for (const l of this.shadows.lights.slice(0, -1) as unknown as { shadow: THREE.LightShadow }[]) l.shadow.autoUpdate = !this.frozen;
       return;
     }
+    this.light.shadow.autoUpdate = !this.frozen;
     // One map just ahead of the bike, moving in whole steps so its edges do not crawl.
     const step = (150 / 2048) * 8;
     const snap = (n: number) => Math.round(n / step) * step;

@@ -1,7 +1,7 @@
 import type { CrashKind } from '../bike/bike';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-export type Screen = 'title' | 'riding' | 'crashed' | 'paused';
+export type Screen = 'title' | 'riding' | 'crashed' | 'paused' | 'testing' | 'results';
 const HEADLINE: Record<CrashKind, string> = {
   traffic: 'You hit traffic.', 'low-side': 'Out of grip: the tyres let go.', 'high-side': 'High-side: grip came back too fast.',
   barrier: 'You met the concrete.', guardrail: 'You met the guardrail.', 'loop-out': 'Too much wheelie.',
@@ -35,5 +35,14 @@ export class UI {
     clearTimeout(this.timer);
     this.timer = window.setTimeout(() => delete el.dataset.on, 1400);
   }
-  perf(text: string | null) { $('perf').hidden = text === null; if (text !== null) $('perf').textContent = text; }
+  results(rows: string[][], verdict: string, device: string) {
+    $('test-verdict').textContent = verdict;
+    $('test-device').textContent = device;
+    $('test-rows').replaceChildren(...rows.map((cells) => { const tr = document.createElement('tr'); for (const c of cells) tr.insertCell().textContent = c; return tr; }));
+    const text = [verdict, device, 'Test | average fps | slowest fps | script | graphics', ...rows.map((r) => r.join(' | '))].join('\n');
+    $('test-copy').onclick = async () => {
+      try { await navigator.clipboard.writeText(text); this.toast('Copied'); } catch { this.toast('Copying is blocked here: take a screenshot instead'); }
+    };
+    this.show('results');
+  }
 }

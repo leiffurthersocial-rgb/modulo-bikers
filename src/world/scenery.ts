@@ -24,6 +24,7 @@ export class Scenery {
   private chunks = new Map<number, Chunk>();
   private signs = new Map<string, THREE.Material>();
   private card = grassCard();
+  /** Hides plants and grass, for the performance test. */ bare = false;
   /** Work in progress, done a little every frame so a new stretch of road never causes a hitch. */
   private jobs: Generator<void>[] = [];
   constructor(private scene: THREE.Object3D, private road: Road, private assets: Assets, private materials: Materials, private lush: number) {}
@@ -43,9 +44,9 @@ export class Scenery {
       let level = REACH.findIndex((r) => away <= r);
       if (level < 0) level = REACH.length;
       if (!this.lush) level = Math.max(1, level);
-      c.lods.forEach((g, i) => { g.visible = i === level; });
+      c.lods.forEach((g, i) => { g.visible = i === level && !this.bare; });
       if (away <= GRASS && !c.sown && this.lush > 0) { c.sown = true; this.jobs.unshift(this.grass(c)); }
-      if (c.grass) c.grass.visible = away <= GRASS;
+      if (c.grass) c.grass.visible = away <= GRASS && !this.bare;
       c.group.position.set(c.origin.x - origin.x, c.origin.y - origin.y, c.origin.z - origin.z);
     }
   }

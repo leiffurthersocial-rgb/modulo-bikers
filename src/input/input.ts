@@ -1,8 +1,8 @@
 import { clamp } from '../core/math';
 import type { Controls } from '../bike/bike';
 
-export type Action = 'pause' | 'camera' | 'gearbox' | 'units' | 'reset' | 'tuning' | 'confirm' | 'perf';
-const KEYS: Record<string, Action> = { Escape: 'pause', KeyP: 'pause', KeyC: 'camera', KeyG: 'gearbox', KeyU: 'units', KeyR: 'reset', KeyT: 'tuning', Enter: 'confirm', F3: 'perf' };
+export type Action = 'pause' | 'camera' | 'gearbox' | 'units' | 'reset' | 'tuning' | 'confirm' | 'debug' | 'test' | 'test-done';
+const KEYS: Record<string, Action> = { Escape: 'pause', KeyP: 'pause', KeyC: 'camera', KeyG: 'gearbox', KeyU: 'units', KeyR: 'reset', KeyT: 'tuning', Enter: 'confirm', F3: 'debug' };
 const PAD: [number, Action][] = [[9, 'pause'], [3, 'camera'], [8, 'reset'], [0, 'confirm']];
 const USED = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'F3']);
 
