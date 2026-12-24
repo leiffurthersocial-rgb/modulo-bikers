@@ -107,6 +107,7 @@ export class Game {
     else if (a === 'units') this.ui.toggleUnits();
     else if (a === 'reset' && this.screen !== 'title') this.ride();
     else if (a === 'tuning') this.panel.toggle();
+    else if (a === 'credits') this.ui.credits();
     else if (a === 'debug') { this.showDebug(!this.debug); saveDebug(this.debug); }
     else if (a === 'test') { if (this.test) this.endTest(); else this.startTest(); }
     else if (a === 'test-done' && this.screen === 'results') this.toTitle();

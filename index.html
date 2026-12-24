@@ -16,6 +16,7 @@
         <button type="button" class="quiet" data-act="tuning">Settings</button>
         <button type="button" class="quiet" data-act="debug" aria-pressed="false">Debug mode</button>
         <button type="button" class="quiet" data-act="test">Performance test</button>
+        <button type="button" class="quiet" data-act="credits">Credits</button>
       </div>
       <p class="note">Early version. Keyboard or gamepad.</p>
     </section>
@@ -32,6 +33,7 @@
         <button type="button" class="quiet" data-act="tuning">Settings</button>
         <button type="button" class="quiet" data-act="debug" aria-pressed="false">Debug mode</button>
         <button type="button" class="quiet" data-act="test">Performance test</button>
+        <button type="button" class="quiet" data-act="credits">Credits</button>
       </div>
     </section>
     <section class="screen" data-for="testing">
@@ -64,6 +66,12 @@
       </dl>
       <p>Gamepad: triggers for throttle and brake, left stick leans, X wheelie, B rear brake, Y camera.</p>
     </aside>
+    <dialog id="credits" aria-labelledby="credits-title">
+      <h2 id="credits-title">Credits</h2>
+      <ul id="credits-list"></ul>
+      <p>The bike, the rider and the vehicles are original designs. Built with Three.js (MIT) and the Basis Universal transcoder (Apache 2.0). <a href="licenses/webxr-input-profiles.txt" target="_blank" rel="noreferrer">Licence of the hand model</a></p>
+      <form method="dialog"><button type="submit">Close</button></form>
+    </dialog>
     <div id="hud" hidden><span id="hud-speed"></span><span id="hud-gear"></span></div>
     <output id="toast"></output>
     <div id="perf" hidden><pre id="perf-text"></pre><canvas id="perf-graph" width="240" height="54"></canvas></div>

@@ -55,3 +55,12 @@ canvas, button { touch-action: manipulation; -webkit-user-select: none; user-sel
 #fatal { position: fixed; inset: auto 0 45%; text-align: center; font-size: 1.1rem; }
 @media (max-width: 860px) { #controls { display: none !important; } #crash-stats { grid-template-columns: repeat(2, auto); } }
 #loading { position: fixed; inset: auto 0 0; height: 4px; background: #f2b13f; transform: scaleX(var(--share, 0)); transform-origin: left; transition: transform .2s; }
+#credits { max-width: min(44rem, 90vw); max-height: 84vh; overflow: auto; color: var(--ink); background: #1b1d22; border: 0; border-radius: 4px; padding: 1.6rem 1.8rem; }
+#credits::backdrop { background: rgb(12 13 16 / 0.7); }
+#credits h2 { font-size: 2.6rem; }
+#credits ul { list-style: none; margin: 1.2rem 0; padding: 0; columns: 2 16rem; column-gap: 2rem; }
+#credits li { break-inside: avoid; padding: 0.35rem 0; }
+#credits li span { display: block; font-size: 0.85rem; opacity: 0.8; }
+#credits a { color: var(--ink); text-underline-offset: 3px; }
+#credits p { line-height: 1.5; font-size: 0.95rem; }
+#credits button { margin-top: 0.8rem; min-height: 44px; }
