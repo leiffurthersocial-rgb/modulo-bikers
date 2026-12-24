@@ -3,8 +3,24 @@
 A photoreal, first-person motorcycle game for the browser. Three.js (WebGPU, with a WebGL2 fallback),
 Rapier physics, TypeScript, Vite.
 
-**Status: milestone 1 of 8.** The renderer, physics module and build work. There is no road or bike yet.
-See [PLAN.md](PLAN.md) for the plan and [CREDITS.md](CREDITS.md) for asset licenses.
+**Status: playable clay version.** Matte shapes and no textures, for testing how it rides. The sound is
+synthesised as a placeholder. See [PLAN.md](PLAN.md) for what comes next and [CREDITS.md](CREDITS.md)
+for asset licenses.
+
+## Controls
+
+| Action | Keyboard | Gamepad |
+|---|---|---|
+| Throttle, front brake | W, S or arrows | Right, left trigger |
+| Lean | A, D or arrows | Left stick |
+| Rear brake | Space | B |
+| Wheelie (with throttle) | F | X |
+| Look left, right | Q, E | Right stick |
+| Camera: rider, chase, cinematic | C | Y |
+| Automatic or manual gears | G | |
+| Shift up, down (manual) | Shift, X | Bumpers |
+| Units, restart, pause | U, R, Esc | Back restarts, Start pauses |
+| Tuning panel, performance readout | T, F3 | |
 
 ## Run
 
@@ -18,16 +34,18 @@ npm ci
 npm run dev
 ```
 
-Add `?backend=webgl` to the URL to force the WebGL2 fallback.
+Add `?backend=webgl` to force the WebGL2 fallback, `?sky=dusk` for the softer light, or `?perf` for the
+frame rate.
 
 | Script | Does |
 |---|---|
 | `npm run build` | Type-checks and builds to `dist/` |
 | `npm run preview` | Serves the build on port 4173 |
+| `npm run assets` | Downloads the scans and rebuilds `public/assets/`. Behind a proxy, set `NODE_USE_ENV_PROXY=1` |
+| `npm test` | Checks the riding numbers and plays the build on port 4173 with real key presses; needs Playwright |
 | `npm run shot -- <url> <out.png> [webgpu\|webgl]` | Headless screenshot; needs Playwright with Chromium. Fails on errors or a blank canvas |
 
 ## Deploy
 
 `vercel.json` holds the settings. Once the repository is imported in Vercel, pushes to `main` deploy to
-production and other branches get preview URLs. Rapier's `.wasm` is emitted by Vite with a hashed name;
-the KTX2 transcoder is copied to `/basis/` by `vite.config.ts`.
+production and other branches get preview URLs. The KTX2 transcoder is copied to `/basis/` by `vite.config.ts`.

@@ -6,10 +6,41 @@
     <title>Modulo Bikers</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
-  <body>
+  <body data-screen="title">
     <canvas id="view"></canvas>
-    <main id="title"><h1>MODULO BIKERS</h1></main>
-    <output id="status"></output>
+    <section class="screen" data-for="title">
+      <h1>Modulo<br />Bikers</h1>
+      <button id="start" type="button">Ride <kbd>Enter</kbd></button>
+      <p class="note">Clay version, for testing how it rides. Keyboard or gamepad.</p>
+    </section>
+    <section class="screen" data-for="crashed">
+      <h2>Crashed</h2>
+      <p id="crash-reason"></p>
+      <dl id="crash-stats"></dl>
+      <button id="again" type="button">Ride again <kbd>Enter</kbd></button>
+    </section>
+    <section class="screen" data-for="paused">
+      <h2>Paused</h2>
+      <button id="resume" type="button">Resume <kbd>Esc</kbd></button>
+    </section>
+    <aside id="controls">
+      <dl>
+        <div><dt>Throttle, brake</dt><dd><kbd>W</kbd> <kbd>S</kbd></dd></div>
+        <div><dt>Lean</dt><dd><kbd>A</kbd> <kbd>D</kbd></dd></div>
+        <div><dt>Rear brake</dt><dd><kbd>Space</kbd></dd></div>
+        <div><dt>Wheelie (with throttle)</dt><dd><kbd>F</kbd></dd></div>
+        <div><dt>Look left, right</dt><dd><kbd>Q</kbd> <kbd>E</kbd></dd></div>
+        <div><dt>Camera</dt><dd><kbd>C</kbd></dd></div>
+        <div><dt>Manual gears, up, down</dt><dd><kbd>G</kbd> <kbd>Shift</kbd> <kbd>X</kbd></dd></div>
+        <div><dt>Units, restart</dt><dd><kbd>U</kbd> <kbd>R</kbd></dd></div>
+        <div><dt>Tuning panel</dt><dd><kbd>T</kbd></dd></div>
+      </dl>
+      <p>Gamepad: triggers for throttle and brake, left stick leans, X wheelie, B rear brake, Y camera.</p>
+    </aside>
+    <div id="hud" hidden><span id="hud-speed"></span><span id="hud-gear"></span></div>
+    <output id="toast"></output>
+    <pre id="perf" hidden></pre>
+    <p id="fatal" role="alert" hidden></p>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -1,0 +1,21 @@
+<!doctype html><script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const { scene: grass } = await new GLTFLoader().loadAsync('/.assets-src/grass_medium_02/grass_medium_02.gltf');
+const clumps = []; grass.traverse((o) => o.isMesh && clumps.push(o));
+const W = 4096, H = 2048, scene = new THREE.Scene();
+let seed = 3; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+// 1.2 m wide, 0.6 m tall. Unlit: the game lights the cards itself.
+for (let i = 0; i < 46; i++) {
+  const c = clumps[Math.floor(rnd() * clumps.length)];
+  const m = new THREE.Mesh(c.geometry, new THREE.MeshBasicMaterial({ map: c.material.map, side: THREE.DoubleSide, color: new THREE.Color().setScalar(0.75 + rnd() * 0.5) }));
+  const x = (rnd() + rnd() - 1) * 0.5; // thinner towards the edges, so cards do not end in a wall
+  m.position.set(x, -0.01, -rnd() * 0.4); m.rotation.y = rnd() * 6.283;
+  m.scale.setScalar((0.8 + rnd() * 0.7) * (1.15 - Math.abs(x)));
+  scene.add(m);
+}
+const camera = new THREE.OrthographicCamera(-0.6, 0.6, 0.6, 0, 0.01, 10); camera.position.z = 3;
+const renderer = new THREE.WebGLRenderer({ alpha: true, preserveDrawingBuffer: true, premultipliedAlpha: false });
+renderer.setClearColor(0, 0); renderer.setSize(W, H, false); renderer.render(scene, camera);
+window.baked = renderer.domElement.toDataURL('image/png');
+</script>

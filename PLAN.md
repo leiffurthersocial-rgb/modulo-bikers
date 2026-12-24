@@ -9,7 +9,7 @@ Polish beats features.
 |---|---|---|
 | Renderer | Three.js `WebGPURenderer` + TSL, built-in WebGL2 fallback | 0.188.0 |
 | Post stack | Three's own TSL nodes through `RenderPipeline` | 0.188.0 |
-| Physics | `@dimforge/rapier3d` (separate `.wasm`, lazy-loaded) | 0.21.0 |
+| Physics | Own bike model; `@dimforge/rapier3d` for crashes later | 0.21.0 |
 | Build | Vite, TypeScript | 8.4.6, 7.1.2 |
 
 **Why `WebGPURenderer`.** The Three.js manual says the project's focus is on it and that no major
@@ -58,7 +58,7 @@ Policy: CC0 first; CC-BY only where CC0 has nothing good enough. Every file gets
 
 | Need | Source | License | Candidates |
 |---|---|---|---|
-| Golden-hour HDRI | Poly Haven | CC0 | `camdeboo_road`, `rogland_sunset`, `plains_sunset`, `highway_bridge_sunset` |
+| Skies | Poly Haven | CC0 | `qwantani_sunrise_puresky` (soft dusk), `syferfontein_6d_clear_puresky` (harsh low sun) |
 | Asphalt, concrete, gravel, dry grass | Poly Haven, ambientCG | CC0 | chosen by eye once downloads work |
 | Road damage, paint, metal, plastic, rubber | ambientCG | CC0 | same |
 | Rocks, shrubs, trees, barriers | Poly Haven models | CC0 | same |
@@ -78,8 +78,13 @@ and carry no branding.
 
 ## 4. Milestones
 
+Order changed on request: a **clay version** (matte shapes, no textures) comes first, so riding and
+traffic can be tested before the look is finished. It contains playable first versions of milestones
+3, 4, 5 and 7. Ragdoll crashes are postponed; a "Crashed" screen stands in.
+
 - [x] 1. Research, plan, scaffold, empty scene on both backends *(Vercel link still needed)*
-- [ ] 2. Asset pipeline and one photoreal static stretch. **Stop for review.**
+- [x] Clay version: endless road, bike, cockpit, traffic, crash screen, tuning panel
+- [ ] 2. Asset pipeline *(built; plants still need their alpha maps)* and one photoreal static stretch. **Stop for review.**
 - [ ] 3. Endless streaming, roadside dressing, instancing, LODs
 - [ ] 4. Bike physics, cockpit, live dash, camera feel, GoPro post stack
 - [ ] 5. Traffic
@@ -87,7 +92,14 @@ and carry no branding.
 - [ ] 7. Crashes
 - [ ] 8. Menus, settings, presets, performance, credits
 
-## 5. Risks
+## 5. Look targets
+
+Measured from the reference frames supplied for this project (sRGB, before our own grade):
+upper sky about (115, 156, 205), horizon (247, 203, 157), near road neutral grey 50 to 74,
+road further out 73 to 100, tree line (30, 32, 19). In those frames the sun is out of shot and the light
+is soft. Lighting is a scenario (`src/render/sky.ts`), so a harsh low sun and others can sit beside it.
+
+## 6. Risks
 
 - **Cars are the hardest asset.** Realistic, unbranded, freely licensed vehicles are rare, and Sketchfab
   downloads need an account token. The CC0 packs I found look like toys. Fallback: model a few generic

@@ -24,7 +24,7 @@ mkdirSync(dirname(out), { recursive: true });
 await page.waitForTimeout(500);
 await page.screenshot({ path: out });
 // A blank canvas is a failure even if the page says it is ready.
-const canvasPng = await page.locator('#view').screenshot({ style: '#title, #status { visibility: hidden }' });
+const canvasPng = await page.locator('#view').screenshot({ style: '.screen, #controls, #hud { visibility: hidden }' });
 const colours = await page.evaluate(async (b64) => {
   const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
   const c = new OffscreenCanvas(64, 36).getContext('2d');
@@ -33,7 +33,7 @@ const colours = await page.evaluate(async (b64) => {
 }, canvasPng.toString('base64'));
 if (colours < 8) { ok = false; problems.push(`blank canvas: only ${colours} colours`); }
 if (problems.some((p) => p.startsWith('pageerror') || p.startsWith('error'))) ok = false;
-console.log(await page.textContent('#status'));
+console.log(await page.evaluate(() => document.documentElement.dataset.ready ?? document.querySelector("#fatal").textContent));
 if (problems.length) console.log(problems.join('\n'));
 await browser.close();
 process.exit(ok ? 0 : 1);
