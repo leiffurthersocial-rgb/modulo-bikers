@@ -6,6 +6,7 @@ import { box, clay, merge, release, rod } from './clay';
 import { CHUNK, groundY, MEDIAN_HALF, RAIL, ROAD_END, sideAt } from './layout';
 import type { Materials } from './materials';
 import type { Frame, Road } from './road';
+import { crossesAt, overpass, powerLine } from './structures';
 
 const AHEAD = 13, BEHIND = 3;
 const NAMES = ['Harrow Flats', 'Port Ellery', 'Dunmere', 'Saltmarsh Rd', 'Kestrel Valley', 'Old Quarry', 'Westbrook', 'Marlow Bay'];
@@ -121,6 +122,12 @@ export class Scenery {
       solid.push(box(0.3, 0.12, 0.7, tip[0], tip[1], tip[2], 0x3a3d40, 0, -this.road.heading(s) + Math.PI / 2));
     }
     yield;
+    solid.push(...powerLine(index, place));
+    if (crossesAt(index)) {
+      const over = overpass(s0 + 50, this.road.heading(s0 + 50), place);
+      concrete.push(...over.concrete); solid.push(...over.beams); fields.push(...over.banks);
+    }
+    yield;
     if (index % 9 === 6) this.gantry(group, solid, s0 + 50, place, index);
 
     const add = (parts: THREE.BufferGeometry[], material: THREE.Material, cast: boolean) => {
@@ -187,6 +194,8 @@ export class Scenery {
     const lists: THREE.Matrix4[][] = SPECIES.map(() => []);
     const h = this.road.heading(index * CHUNK), ahead = (m: THREE.Matrix4) => m.elements[12] * Math.sin(h) - m.elements[14] * Math.cos(h);
     const put = (kind: number, s: number, t: number, size: number) => {
+      if (crossesAt(index) && Math.abs(s - (index + 0.5) * CHUNK) < 24) return; // the overpass stands here
+      if (Math.abs(t - 74) < 5 && ((index % 3) + 3) % 3 === 0 && s - index * CHUNK < 6) return; // and a pylon here
       v.set(...(place(s, t, groundY(t) - 0.06 * size) as [number, number, number]));
       e.set((rnd() - 0.5) * 0.16, rnd() * 6.28, (rnd() - 0.5) * 0.16);
       lists[kind].push(new THREE.Matrix4().compose(v, q.setFromEuler(e), k.set(size, size * (0.85 + rnd() * 0.35), size)));
