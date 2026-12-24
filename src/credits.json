@@ -63,6 +63,13 @@
     "license": "CC0"
   },
   {
+    "name": "Brown Leather",
+    "use": "Texture: leather",
+    "author": "Rob Tuytel",
+    "url": "https://polyhaven.com/a/brown_leather",
+    "license": "CC0"
+  },
+  {
     "name": "Searsia Lucida",
     "use": "Trees and scrub",
     "author": "James Ray Cock, Jenelle van Heerden",
@@ -89,5 +96,12 @@
     "author": "Rico Cilliers",
     "url": "https://polyhaven.com/a/grass_medium_02",
     "license": "CC0"
+  },
+  {
+    "name": "Generic hand",
+    "use": "Rider's gloves (reshaped)",
+    "author": "Amazon, WebXR Input Profiles",
+    "url": "https://github.com/immersive-web/webxr-input-profiles",
+    "license": "MIT"
   }
 ]

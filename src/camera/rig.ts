@@ -34,15 +34,15 @@ export class CameraRig {
     let fov = tuning.fov + tuning.fovSpeed * fast;
 
     if (this.view === 'rider') {
-      // Mounted to the rider, not the bike: only part of the lean and wheelie reaches the horizon.
-      const p = new THREE.Vector3(this.lookNow * 0.05, 1.37 - fast * 0.04, 0.0 - this.surge * 0.004);
+      // The rider moves with the bike, but the head stays more level: only part of the lean and wheelie reaches the horizon.
+      const p = new THREE.Vector3(this.lookNow * 0.05, 1.385 - fast * 0.04, 0.06 - this.surge * 0.004);
       p.x += noise(time * 1.7, 11) * 0.012 * fast * shake;
       p.y += noise(time * 2.3, 12) * 0.011 * fast * shake;
       cam.position.copy(mount.localToWorld(p));
       const buzz = (bike.rpm / 14000) ** 2 * 0.0011 * shake;
       const gust = fast * fast * 0.006 * shake + this.jolt * 0.03 + bike.offroad * bike.v * 0.0006 + bike.slide * 0.01;
       this.rot.set(
-        Math.atan(f.slope) - 0.2 + bike.pitch * 0.55 + this.surge * 0.0028 + noise(time * 47, 13) * buzz + noise(time * 5.1, 14) * gust,
+        Math.atan(f.slope) - 0.235 + bike.pitch * 0.7 + this.surge * 0.0028 + noise(time * 47, 13) * buzz + noise(time * 5.1, 14) * gust,
         -(f.h + bike.psi) - this.lookNow * 1.25 + noise(time * 4.3, 15) * gust,
         -this.tilt * tuning.cameraLean + noise(time * 41, 16) * buzz + noise(time * 3.7, 17) * gust * 1.4,
       );

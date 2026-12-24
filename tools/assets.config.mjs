@@ -15,6 +15,7 @@ export const textures = [
   { out: 'shoulder', from: 'polyhaven', id: 'grass_path_3', size: 1024 },
   { out: 'concrete', from: 'ambientcg', id: 'Concrete034', size: 1024 },
   { out: 'galvanised', from: 'ambientcg', id: 'Metal038', size: 1024 },
+  { out: 'leather', from: 'polyhaven', id: 'brown_leather', size: 1024, only: ['normal'] },
 ];
 
 /** Leaves are real geometry in these scans. LODs drop leaves and enlarge the rest to keep the volume. */

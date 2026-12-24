@@ -27,8 +27,8 @@ await tap('[data-act=test]'); await page.waitForFunction(() => document.getEleme
 check('test runs', (await screen()) === 'testing', await page.innerText('#test-label'));
 await page.waitForFunction(() => document.body.dataset.screen === 'results', null, { timeout: 75_000 }).catch(() => {});
 check('results', (await screen()) === 'results', '\n' + (await page.innerText('.wide')));
-const after = await page.evaluate(() => { const g = window.game; return [g.sky.frozen, g.scenery.bare, g.plain]; });
-check('picture restored', after.join() === 'false,false,false', after.join());
+const after = await page.evaluate(() => { const g = window.game; return [g.sky.frozen, g.scenery.bare]; });
+check('picture restored', after.join() === 'false,false', after.join());
 await page.screenshot({ path: `shots/t-results-${backend}.png` });
 await tap('[data-act=test-done]'); check('closes', (await screen()) === 'title');
 if (errors.length) check('no errors', false, errors.join('\n'));

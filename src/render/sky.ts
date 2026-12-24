@@ -3,6 +3,8 @@ import { atan, exp, float, Fn, fog, max, mix, normalize, positionWorld, position
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 
+import { LAYER, mask } from './layers';
+
 type N = any;
 
 /** Lighting scenarios. The skies are photographed; see tools/assets.config.mjs. */
@@ -34,6 +36,7 @@ export class Sky {
     Object.assign(shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 600 });
     shadow.normalBias = 0.06;
     shadow.bias = -0.0002;
+    shadow.camera.layers.mask = mask(LAYER.world, LAYER.far);
     scene.add(this.light, this.light.target);
     Object.assign(this.horizonMap, { wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
 
@@ -130,6 +133,7 @@ export class Sky {
       // With three cascades the furthest holds only things that stand still, so it can be a few frames old.
       const last = this.shadows.lights.at(-1) as unknown as { shadow?: THREE.LightShadow } | undefined;
       if (last?.shadow) { last.shadow.autoUpdate = false; if (!this.frozen && (this.stale || ++this.tick % (this.cascades === 3 ? 4 : 1) === 0)) last.shadow.needsUpdate = true; this.stale = false; }
+      (this.shadows.lights as unknown as { shadow: THREE.LightShadow }[]).forEach((l, i) => { l.shadow.camera.layers.mask = i ? mask(LAYER.world, LAYER.far) : mask(LAYER.world, LAYER.near, LAYER.hidden); });
       for (const l of this.shadows.lights.slice(0, -1) as unknown as { shadow: THREE.LightShadow }[]) l.shadow.autoUpdate = !this.frozen;
       return;
     }

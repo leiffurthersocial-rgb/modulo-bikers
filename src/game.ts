@@ -7,6 +7,7 @@ import { CameraRig, VIEWS } from './camera/rig';
 import { approach, clamp, damp } from './core/math';
 import { debugSaved, Overlay, PerfTest, saveDebug } from './debug';
 import { Input, type Action } from './input/input';
+import { LAYER } from './render/layers';
 import type { Assets } from './render/assets';
 import { Post } from './render/post';
 import { Sky, type Scenario } from './render/sky';
@@ -30,7 +31,7 @@ export class Game {
   readonly traffic = new Traffic();
   readonly road = new Road();
   screen: Screen = 'title';
-  private model = new BikeModel();
+  private model: BikeModel;
   private scenery: Scenery;
   private post?: Post;
   private lastFrame = 0;
@@ -52,12 +53,13 @@ export class Game {
   private overlay = new Overlay(document.getElementById('perf')!, document.getElementById('perf-text')!, document.getElementById('perf-graph') as HTMLCanvasElement);
   private perf = { frames: 0, time: 0, worst: 0, script: 0, slow: 0, scale: 1, before: 0, from: 1, hold: 0, wait: 30 };
   private test?: PerfTest;
-  private plain = false;
   private testCap = 0;
   private began = 0;
 
   constructor(private renderer: THREE.WebGPURenderer, private backend: string, assets: Assets, private quality: Quality) {
     const spend = PRESETS[quality];
+    this.model = new BikeModel(assets);
+    this.camera.layers.enable(LAYER.near);
     this.sky = new Sky(this.scene, renderer, spend.cascades);
     this.scenery = new Scenery(this.scene, this.road, assets, createMaterials(assets), spend.lush);
     if (spend.film) this.post = new Post(renderer, this.scene, this.camera, spend.occlusion);
@@ -132,8 +134,7 @@ export class Game {
       scale: (x) => { this.perf.scale = x; this.resize(); },
       freezeShadows: (on) => { this.sky.frozen = on; this.sky.stale = true; },
       hidePlants: (on) => { this.scenery.bare = on; },
-      plainPicture: (on) => { this.plain = on; },
-    }, !!this.post);
+    });
   }
   private endTest() {
     this.test?.stop();
@@ -260,7 +261,7 @@ export class Game {
     this.rig.look = this.input.look;
     this.rig.wide = this.post ? tuning.lens : 0;
     this.model.setFirstPerson(this.rig.view === 'rider');
-    this.rig.update(real, b, this.origin, this.time, this.model.root);
+    this.rig.update(real, b, this.origin, this.time, this.model.chassis);
     this.rig.view = view;
     const ahead = this.road.at(b.s + 45), o = this.origin;
     this.camera.updateMatrixWorld();
@@ -272,7 +273,7 @@ export class Game {
   }
   render() {
     this.renderer.info.reset(); // counts every pass of one frame, shadows included
-    if (this.post && !this.plain) this.post.render(this.lastFrame, tuning.motionBlur, this.rig.bend);
+    if (this.post) this.post.render(this.lastFrame, tuning.motionBlur, this.rig.bend);
     else this.renderer.render(this.scene, this.camera);
     this.test?.submitted();
     this.perf.script = performance.now() - this.began;

@@ -8,7 +8,6 @@ export interface Knobs {
   scale: (share: number) => void;
   freezeShadows: (on: boolean) => void;
   hidePlants: (on: boolean) => void;
-  plainPicture: (on: boolean) => void;
 }
 interface Phase { name: string; settle: number; on: (k: Knobs) => void; off: (k: Knobs) => void }
 interface Row { name: string; fps: number; low: number; late: number; script: number; gpu: number | null }
@@ -21,7 +20,6 @@ const PHASES: Phase[] = [
   { name: 'Shadows frozen', settle: 0.8, on: (k) => k.freezeShadows(true), off: (k) => k.freezeShadows(false) },
   { name: 'No plants', settle: 0.8, on: (k) => k.hidePlants(true), off: (k) => k.hidePlants(false) },
 ];
-const PLAIN: Phase = { name: 'No camera effects', settle: 2.5, on: (k) => k.plainPicture(true), off: (k) => k.plainPicture(false) };
 
 const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
 const slowest = (a: number[]) => [...a].sort((x, y) => x - y)[Math.floor(a.length * 0.98)] ?? 0;
@@ -44,8 +42,8 @@ export class PerfTest {
   readonly rows: Row[] = [];
   private queue?: { onSubmittedWorkDone: () => Promise<unknown> };
 
-  constructor(renderer: THREE.WebGPURenderer, private knobs: Knobs, film: boolean) {
-    this.phases = [FULL, ...PHASES, ...(film ? [PLAIN] : [])];
+  constructor(renderer: THREE.WebGPURenderer, private knobs: Knobs) {
+    this.phases = [FULL, ...PHASES];
     this.queue = (renderer.backend as { device?: { queue?: PerfTest['queue'] } }).device?.queue;
     this.phases[0].on(knobs);
   }

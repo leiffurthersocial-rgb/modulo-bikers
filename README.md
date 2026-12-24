@@ -4,7 +4,8 @@ A photoreal, first-person motorcycle game for the browser. Three.js (WebGPU, wit
 Rapier physics, TypeScript, Vite.
 
 **Status: playable, first realistic stretch.** The road, sky, light and plants use scanned materials and an
-action-camera look. The bike, rider and vehicles are still simple built shapes, the sound is a placeholder
+action-camera look, and the bike, cockpit and rider are detailed original models. The vehicles are still simple
+built shapes, the sound is a placeholder
 synthesiser, and crashes end in a plain "Crashed" card. Graphics presets (High, Medium, Low) are in the
 Settings panel (`T`). Debug mode (`F3` or the title screen) shows live numbers, and the performance test there
 finds what is slowest. `?quality=` and `?sky=dusk` override them.
@@ -46,6 +47,18 @@ frame rate.
 | `npm run assets` | Downloads the scans and rebuilds `public/assets/`. Behind a proxy, set `NODE_USE_ENV_PROXY=1` |
 | `npm test` | Checks the riding numbers and plays the build on port 4173 with real key presses; needs Playwright |
 | `npm run shot -- <url> <out.png> [webgpu\|webgl]` | Headless screenshot; needs Playwright with Chromium. Fails on errors or a blank canvas |
+
+## Models
+
+The Modulo RR and its rider are built by code in `tools/models/`, with Blender as a Python module
+(Python 3.13, `pip install -r tools/models/requirements.txt`). Rebuild from the repository root:
+
+```bash
+python tools/models/bike.py && node tools/models.mjs bike
+```
+
+Give `bike.py` a folder to also get preview renders. `--gloves` repaints the glove textures, which
+`npm run assets -- glove` then compresses.
 
 ## Deploy
 
