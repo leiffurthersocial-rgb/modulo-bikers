@@ -3,6 +3,7 @@ import { atan, exp, float, Fn, fog, max, mix, normalize, positionWorld, position
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 
+import { retry } from '../core/retry';
 import { LAYER, mask } from './layers';
 
 type N = any;
@@ -70,8 +71,8 @@ export class Sky {
 
   async load(name: Scenario) {
     const [map, meta] = await Promise.all([
-      new HDRLoader().loadAsync(`assets/sky_${name}.hdr`),
-      fetch(`assets/sky_${name}.json`).then((r) => r.json() as Promise<{ sunDirection: [number, number, number] }>),
+      retry(() => new HDRLoader().loadAsync(`assets/sky_${name}.hdr`)),
+      retry(() => fetch(`assets/sky_${name}.json`).then((r) => r.json() as Promise<{ sunDirection: [number, number, number] }>)),
     ]);
     this.scene.environment?.dispose();
     this.scene.environment = shrink(map);

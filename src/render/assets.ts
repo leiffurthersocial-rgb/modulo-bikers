@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { retry } from '../core/retry';
 import { takeApart, type Model } from './model';
 
 const SURFACES = ['asphalt', 'grass', 'dirt', 'shoulder', 'concrete', 'galvanised'] as const;
@@ -17,7 +18,7 @@ export async function loadAssets(renderer: THREE.WebGPURenderer, anisotropy: num
   const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   let done = 0, all = 0;
   const count = <T>(p: Promise<T>) => { all++; return p.then((v) => { onProgress(++done / all); return v; }); };
-  const tex = (name: string, clamp = false) => count(ktx.loadAsync(`assets/${name}.ktx2`).then((t) => {
+  const tex = (name: string, clamp = false) => count(retry(() => ktx.loadAsync(`assets/${name}.ktx2`)).then((t) => {
     t.wrapS = t.wrapT = clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
     t.anisotropy = anisotropy;
     return t as THREE.Texture;
@@ -27,13 +28,13 @@ export async function loadAssets(renderer: THREE.WebGPURenderer, anisotropy: num
     return { color, normal, orh };
   };
   const plant = async (n: string): Promise<Plant> => {
-    const [color, file] = await Promise.all([tex(`${n}_color`), count(gltf.loadAsync(`assets/${n}.glb`))]);
+    const [color, file] = await Promise.all([tex(`${n}_color`), count(retry(() => gltf.loadAsync(`assets/${n}.glb`)))]);
     const parts = new Map<string, THREE.BufferGeometry>();
     file.scene.updateMatrixWorld(true);
     file.scene.traverse((o) => { if (o instanceof THREE.Mesh) parts.set(o.name, unpack(o)); });
     return { color, parts };
   };
-  const model = (n: string): Promise<Model> => count(gltf.loadAsync(`assets/${n}.glb`)).then((f) => takeApart(f.scene));
+  const model = (n: string): Promise<Model> => count(retry(() => gltf.loadAsync(`assets/${n}.glb`))).then((f) => takeApart(f.scene));
   const [surfaces, plants, macro, grassCard, bike, leather, gloveColor, gloveNormal] = await Promise.all([
     Promise.all(SURFACES.map(surface)), Promise.all(PLANTS.map(plant)), tex('asphalt_macro_color'), tex('grass_card', true),
     model('bike'), tex('leather_normal'), tex('glove_color'), tex('glove_normal'),
