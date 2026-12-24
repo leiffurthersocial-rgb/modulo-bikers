@@ -17,7 +17,7 @@ export function createPanel(on: { sky: (s: Scenario) => void; traffic: () => voi
   folder('World', [['traffic', 'Traffic amount', 0, 2.5, 0.1], ['trafficSpeed', 'Traffic speed', 0.3, 1.5, 0.05], ['slowmo', 'Crash slow motion', 0.05, 1, 0.01]])
     .onFinishChange(({ property }: { property: string }) => { if (property === 'traffic') on.traffic(); });
   gui.add({ sky: 'lowsun' as Scenario }, 'sky', Object.fromEntries(Object.entries(SCENARIOS).map(([k, v]) => [v.label, k]))).name('Light').onChange(on.sky);
-  gui.add({ q: quality() }, 'q', { High: 'high', Low: 'low' }).name('Graphics (reloads)').onChange((q: Quality) => setQuality(q));
+  gui.add({ q: quality() }, 'q', { High: 'high', Medium: 'medium', Low: 'low' }).name('Graphics (reloads)').onChange((q: Quality) => setQuality(q));
   gui.add({ copy: async () => {
     const changed = Object.fromEntries(Object.entries(tuning).filter(([k, v]) => v !== defaults[k as keyof typeof defaults]));
     try { await navigator.clipboard.writeText(JSON.stringify(changed)); on.toast('Copied your changes'); } catch { prompt('Copy your changes:', JSON.stringify(changed)); }

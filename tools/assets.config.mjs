@@ -21,10 +21,11 @@ export const textures = [
 export const plants = [
   { id: 'searsia_lucida', nodes: ['a', 'b', 'c', 'd'].map((v) => `searsia_lucida_${v}_LOD0`) },
   { id: 'searsia_burchellii', nodes: ['large', 'medium'].map((v) => `searsia_burchellii_${v}_LOD0`) },
-  { id: 'wild_rooibos_bush', nodes: ['a', 'b', 'c'].map((v) => `wild_rooibos_bush_${v}`) },
+  { id: 'wild_rooibos_bush', detail: 0.5, nodes: ['a', 'b', 'c'].map((v) => `wild_rooibos_bush_${v}`) },
 ];
 export const plantLods = [
-  { leaves: 5000, wood: 2200 },
-  { leaves: 1100, wood: 350 },
+  { leaves: 3600, wood: 900 },
+  { leaves: 480, wood: 130 },
+  { leaves: 110, wood: 24 },
 ];
 export const grassScan = 'grass_medium_02';

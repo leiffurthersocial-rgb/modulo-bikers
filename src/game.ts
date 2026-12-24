@@ -11,7 +11,7 @@ import { Post } from './render/post';
 import { Sky, type Scenario } from './render/sky';
 import { VehicleMesh } from './traffic/models';
 import { Traffic, type Vehicle } from './traffic/traffic';
-import { type Quality, tuning } from './tuning';
+import { canStepDown, PRESETS, type Quality, setQuality, tuning } from './tuning';
 import { createPanel } from './ui/panel';
 import { UI, type Screen } from './ui/ui';
 import { laneCentre } from './world/layout';
@@ -50,11 +50,11 @@ export class Game {
   private showPerf = new URLSearchParams(location.search).has('perf');
   private perf = { frames: 0, time: 0, slow: 0, scale: 1 };
 
-  constructor(private renderer: THREE.WebGPURenderer, private backend: string, assets: Assets, quality: Quality) {
-    const high = quality === 'high';
-    this.sky = new Sky(this.scene, renderer, high);
-    this.scenery = new Scenery(this.scene, this.road, assets, createMaterials(assets), high ? 1 : 0);
-    if (high) this.post = new Post(renderer, this.scene, this.camera);
+  constructor(private renderer: THREE.WebGPURenderer, private backend: string, assets: Assets, private quality: Quality) {
+    const spend = PRESETS[quality];
+    this.sky = new Sky(this.scene, renderer, spend.cascades);
+    this.scenery = new Scenery(this.scene, this.road, assets, createMaterials(assets), spend.lush);
+    if (spend.film) this.post = new Post(renderer, this.scene, this.camera, spend.occlusion);
     this.shade.add(contactShadow(0.95, 2.4));
     this.scene.add(this.model.root, this.shade);
     this.input = new Input((a) => this.act(a));
@@ -100,6 +100,7 @@ export class Game {
     this.refill();
     this.stats = { impact: 0, top: 0, start: s, close: 0 };
     this.model.root.rotation.set(0, 0, 0);
+    this.sky.stale = true;
     this.screen = 'riding';
     this.ui.show('riding');
   }
@@ -201,6 +202,7 @@ export class Game {
     this.lastFrame = this.screen === 'paused' ? 0 : dt;
   }
   render() {
+    this.renderer.info.reset(); // counts every pass of one frame, shadows included
     if (this.post) this.post.render(this.lastFrame, tuning.motionBlur, this.rig.bend);
     else this.renderer.render(this.scene, this.camera);
   }
@@ -209,7 +211,7 @@ export class Game {
     const b = this.bike, f = this.road.at(b.s);
     const x = f.x + Math.cos(f.h) * b.t, z = f.z + Math.sin(f.h) * b.t;
     // The world moves back to the origin now and then: 32-bit GPU coordinates blur far from zero.
-    if (Math.hypot(x - this.origin.x, z - this.origin.z) > 2000) this.origin.set(Math.round(x), 0, Math.round(z));
+    if (Math.hypot(x - this.origin.x, z - this.origin.z) > 2000) { this.origin.set(Math.round(x), 0, Math.round(z)); this.sky.stale = true; }
     const o = this.origin, root = this.model.root;
     root.position.set(x - o.x, f.y - o.y, z - o.z);
     if (this.screen === 'crashed') { root.rotation.y += this.wreck.spin * dt * clamp(b.v / 15, 0, 1); root.position.y += 0.12 * Math.abs(Math.sin(b.lean)); } else root.rotation.y = -(f.h + b.psi);
@@ -222,14 +224,14 @@ export class Game {
     root.updateMatrixWorld();
     this.scenery.update(b.s, o, dt === 0 && this.time === 0);
     for (const [v, m] of this.meshes) {
-      const near = Math.abs(v.s - b.s) < 1000;
+      const gap = Math.abs(v.s - b.s), near = gap < 900;
       m.group.visible = near;
       if (!near) continue;
       const g = this.road.at(v.s);
       const away = this.traffic.oncoming.length > 0 && v.id >= 1000 ? -1 : 1;
       m.group.position.set(g.x + Math.cos(g.h) * v.t * away - o.x, g.y - o.y, g.z + Math.sin(g.h) * v.t * away - o.z);
       m.group.rotation.set(Math.atan(g.slope) * away, -g.h + (away < 0 ? Math.PI : 0) - v.spin * 0.25, 0, 'YXZ');
-      m.sync(v, this.time + v.id * 0.13);
+      m.sync(v, this.time + v.id * 0.13, gap);
     }
   }
   /** Fills the whole view at once, before the first frame. */
@@ -241,14 +243,19 @@ export class Game {
     p.frames++; p.time += real;
     if (p.time < 1) return;
     const fps = p.frames / p.time;
-    p.slow = fps < 50 ? p.slow + 1 : fps > 58 ? p.slow - 0.25 : p.slow;
-    if (p.slow >= 2 && p.scale > 0.5) { p.scale = Math.max(0.5, p.scale - 0.125); p.slow = 0; this.resize(); }
-    else if (p.slow <= -4 && p.scale < 1) { p.scale += 0.125; p.slow = 0; this.resize(); }
-    if (this.showPerf) this.ui.perf(`${fps.toFixed(0)} fps  ${(p.scale * 100).toFixed(0)}% res\n${this.renderer.info.render.drawCalls} draws  ${(this.renderer.info.render.triangles / 1e6).toFixed(2)}M tris\n${this.backend}`);
+    // Below 52 fps, drop straight to the resolution that should fit; climb back slowly.
+    p.slow = fps > 58 ? p.slow + 1 : 0;
+    const min = 0.55;
+    if (fps < 52 && p.scale > min) { p.scale = Math.max(min, p.scale * Math.max(0.7, Math.sqrt(fps / 62))); this.resize(); }
+    else if (p.slow >= 6 && p.scale < 1) { p.scale = Math.min(1, p.scale + 0.08); p.slow = 0; this.resize(); }
+    // Still struggling on the title screen: choose a lighter preset before the ride starts.
+    if (this.screen === 'title' && fps < 40 && p.scale <= min && canStepDown()) setQuality(this.quality === 'high' ? 'medium' : 'low');
+    if (this.showPerf) this.ui.perf(`${fps.toFixed(0)} fps  ${(p.scale * 100).toFixed(0)}% res\n${this.renderer.info.render.drawCalls} draws  ${(this.renderer.info.render.triangles / 1e6).toFixed(2)}M tris\n${this.backend}, ${this.quality}`);
     p.frames = p.time = 0;
   }
   resize() {
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * this.perf.scale);
+    const cap = Math.sqrt(PRESETS[this.quality].pixels / (innerWidth * innerHeight));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2, cap) * this.perf.scale);
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();

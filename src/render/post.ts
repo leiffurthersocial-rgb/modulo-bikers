@@ -20,7 +20,7 @@ export class Post {
   private frame = uniform(0);
   private scenePass;
 
-  constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+  constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, occlusion: boolean) {
     this.scenePass = pass(scene, camera, { samples: 0 });
     this.scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView), velocity }));
     const colour: N = this.scenePass.getTextureNode('output'), depth: N = this.scenePass.getTextureNode('depth');
@@ -28,15 +28,17 @@ export class Post {
     this.scenePass.getTexture('normal').type = THREE.UnsignedByteType;
 
     // Ambient occlusion fades out with distance, where haze takes over.
+    const shadeOf = (): N => {
     const occlusion: N = ao(depth, sample((at: N) => unpackRGBToNormal(normals.sample(at).rgb)), camera);
     occlusion.resolutionScale = 0.5;
     occlusion.radius.value = 0.7;
     occlusion.scale.value = 1.4;
-    occlusion.samples.value = 12;
+    occlusion.samples.value = 10;
     occlusion.useTemporalFiltering = true;
     const near: N = this.scenePass.getViewZNode().negate();
-    const shade: N = mix(occlusion.getTextureNode().r, 1, smoothstep(30, 130, near));
-    const lit: N = vec4(colour.rgb.mul(shade.mul(0.85).add(0.15)), 1);
+    return mix(occlusion.getTextureNode().r, 1, smoothstep(30, 130, near)).mul(0.85).add(0.15);
+    };
+    const lit: N = vec4(occlusion ? colour.rgb.mul(shadeOf()) : colour.rgb, 1);
     const smooth: N = traa(lit, depth, motion, camera);
     const still: N = convertToTexture(smooth);
 
@@ -49,7 +51,7 @@ export class Post {
       const v: N = raw.mul(min(float(0.075).div(max(len, 1e-5)), 1)).toVar();
       const sum: N = vec4(still.sample(at).rgb, 1).toVar();
       const jitter: N = interleavedGradientNoise(screenCoordinate.xy.add(this.frame.mul(5.588238))).sub(0.5);
-      const n = 12;
+      const n = 9;
       Loop(n, ({ i }: N) => {
         const o: N = v.mul(float(i).add(0.5).add(jitter).div(n).sub(0.5));
         const q: N = at.add(o).clamp(0.001, 0.999);

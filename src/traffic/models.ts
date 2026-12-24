@@ -62,7 +62,10 @@ export class VehicleMesh {
     this.group.add(this.body, this.tail, this.stop, this.left, this.right, this.shade);
     scene.add(this.group);
   }
-  sync(v: Vehicle, time: number) {
+  sync(v: Vehicle, time: number, distance: number) {
+    // Beyond this a soft patch on the road is enough, and it keeps moving things out of the far shadow map.
+    this.body.castShadow = distance < 62;
+    this.shade.visible = distance < 220;
     const name = v.kind.name;
     const c = v.colour % PAINT.length;
     if (this.key !== name + c) {

@@ -9,6 +9,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, filmLook: boolea
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: !filmLook, forceWebGL });
   renderer.toneMapping = THREE.AgXToneMapping;
   renderer.shadowMap.enabled = true;
+  renderer.info.autoReset = false;
   await renderer.init();
   renderer.onDeviceLost = (info) => {
     throw new Error(`Graphics device lost: ${info.message}`);

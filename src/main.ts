@@ -1,12 +1,12 @@
 import { Game } from './game';
 import { createRenderer } from './render/renderer';
 import { loadAssets } from './render/assets';
-import { quality, tuning } from './tuning';
+import { PRESETS, quality, tuning } from './tuning';
 import { SCENARIOS, type Scenario } from './render/sky';
 
 async function start() {
   const q = quality();
-  const { renderer, backend } = await createRenderer(document.querySelector<HTMLCanvasElement>('#view')!, q === 'high');
+  const { renderer, backend } = await createRenderer(document.querySelector<HTMLCanvasElement>('#view')!, PRESETS[q].film);
   const bar = document.querySelector<HTMLElement>('#loading')!;
   const assets = await loadAssets(renderer, (share) => bar.style.setProperty('--share', String(share)));
   const game = new Game(renderer, backend, assets, q);

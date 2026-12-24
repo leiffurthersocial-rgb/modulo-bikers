@@ -201,7 +201,7 @@ function reduce(prim, budget, isLeaf) {
     const kept = [];
     let count = 0;
     for (const g of left) { if (count >= budget) break; kept.push(g); count += g.length / 3; }
-    const grow = Math.min(2.6, Math.sqrt(left.length / kept.length));
+    const grow = Math.min(5, Math.sqrt(left.length / kept.length));
     const done = new Set();
     for (const g of kept) {
       const c = [0, 0, 0];
@@ -237,7 +237,7 @@ async function buildPlants() {
           const material = prim.getMaterial().getName();
           const leaf = material.endsWith('_leaves');
           const budget = leaf ? lod.leaves : material.endsWith('_twigs') ? lod.wood * 0.4 : lod.wood;
-          return { leaf, ...reduce(prim, Math.round(budget), leaf || material.endsWith('_twigs')) };
+          return { leaf, ...reduce(prim, Math.round(budget * (plant.detail ?? 1)), leaf || material.endsWith('_twigs')) };
         });
         // One mesh per plant and LOD. The vertex colour's red channel marks leaves, for light bleeding through.
         const P = [], N = [], U = [], C = [], I = [];

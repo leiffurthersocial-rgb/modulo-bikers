@@ -8,7 +8,7 @@ type N = any;
 /** Lighting scenarios. The skies are photographed; see tools/assets.config.mjs. */
 export const SCENARIOS = {
   lowsun: { label: 'Harsh low sun', exposure: 0.62, sun: 0xffc98a, sunPower: 6.5, fill: 1, minElevation: 8, haze: 0.0013, glow: 0.9, saturation: 1.12, contrast: 0.42, warmth: 0.5 },
-  dusk: { label: 'Dusk', exposure: 0.5, sun: 0xffa36b, sunPower: 2.6, fill: 1, minElevation: 7, haze: 0.0014, glow: 0.5, saturation: 1.15, contrast: 0.45, warmth: 0.35 },
+  dusk: { label: 'Dusk', exposure: 0.27, sun: 0xffa36b, sunPower: 2.6, fill: 1, minElevation: 7, haze: 0.0014, glow: 0.5, saturation: 1.15, contrast: 0.45, warmth: 0.35 },
 } as const;
 export type Scenario = keyof typeof SCENARIOS;
 const AZIMUTHS = 256;
@@ -27,7 +27,7 @@ export class Sky {
   private haze = uniform(0.0013);
   private glow = uniform(1);
 
-  constructor(private scene: THREE.Scene, private renderer: THREE.WebGPURenderer, private cascaded: boolean) {
+  constructor(private scene: THREE.Scene, private renderer: THREE.WebGPURenderer, private cascades: number) {
     const { shadow } = this.light;
     this.light.castShadow = true;
     shadow.mapSize.set(2048, 2048);
@@ -114,17 +114,22 @@ export class Sky {
 
   /** Cascades need to be recomputed when the lens changes. */
   private lens = 0;
+  private tick = 0;
+  /** Set after a jump, when the far shadows must be redrawn at once. */ stale = true;
   follow(x: number, y: number, z: number, camera: THREE.PerspectiveCamera) {
     this.hills.position.set(camera.position.x, camera.position.y - 12, camera.position.z);
-    if (this.cascaded) {
+    if (this.cascades) {
       if (!this.shadows) {
-        this.shadows = new CSMShadowNode(this.light, { cascades: 3, maxFar: 260, mode: 'custom', lightMargin: 150, customSplitsCallback: (_n: number, _near: number, _far: number, out: number[]) => { out.push(0.055, 0.25, 1); } } as never);
+        this.shadows = new CSMShadowNode(this.light, { cascades: this.cascades, maxFar: this.cascades === 3 ? 260 : 150, mode: 'custom', lightMargin: 150, customSplitsCallback: (_n: number, _near: number, _far: number, out: number[]) => { if (this.cascades === 3) out.push(0.055, 0.25, 1); else out.push(0.13, 1); } } as never);
         this.shadows.fade = true;
         (this.light.shadow as unknown as { shadowNode: unknown }).shadowNode = this.shadows;
       }
       this.light.target.position.set(0, 0, 0);
       this.light.position.copy(this.dir).multiplyScalar(200);
-      if (Math.abs(this.lens - camera.fov * camera.aspect) > 1.5) { this.lens = camera.fov * camera.aspect; this.shadows.updateFrustums(); }
+      if (Math.abs(this.lens - camera.fov * camera.aspect) > 1.5) { this.lens = camera.fov * camera.aspect; this.shadows.updateFrustums(); this.stale = true; }
+      // The furthest cascade holds only things that stand still, so it can be a few frames old.
+      const last = this.shadows.lights.at(-1) as unknown as { shadow?: THREE.LightShadow } | undefined;
+      if (last?.shadow) { last.shadow.autoUpdate = false; if (this.stale || ++this.tick % 4 === 0) last.shadow.needsUpdate = true; this.stale = false; }
       return;
     }
     // One map just ahead of the bike, moving in whole steps so its edges do not crawl.
