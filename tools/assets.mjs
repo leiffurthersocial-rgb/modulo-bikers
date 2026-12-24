@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import sharp from 'sharp';
+import { createRequire } from 'node:module';
 import { encodeToKTX2 } from 'ktx2-encoder';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -338,7 +339,18 @@ async function glove() {
   if (!existsSync(join(SRC, 'glove_color.png'))) return console.log('  gloves skipped: run tools/models/bike.py --gloves first');
   for (const kind of ['color', 'normal']) await ktx2(readFileSync(join(SRC, `glove_${kind}.png`)), `glove_${kind}`, kind);
 }
+/** Tar, cracks and stains, painted by a headless browser. Needs Playwright on NODE_PATH. */
+async function damage() {
+  const { chromium } = createRequire(import.meta.url)('playwright');
+  const [lane, lanes] = ['LANE', 'LANES'].map((n) => +readFileSync('src/world/layout.ts', 'utf8').match(new RegExp(`const ${n} = ([\\d.]+)`))[1]);
+  const browser = await chromium.launch(), page = await browser.newPage();
+  const code = readFileSync('tools/road-damage.js', 'utf8').replace('export ', '');
+  const url = await page.evaluate(`${code}; paintDamage(${lane}, { width: ${lane * lanes}, length: 50 }).toDataURL()`);
+  await browser.close();
+  await ktx2(await sharp(Buffer.from(url.split(',')[1], 'base64')).flip().png().toBuffer(), 'road_damage', 'data');
+}
 const steps = {
+  damage,
   glove,
   sky: async () => { for (const s of skies) await buildSky(s); },
   textures: async () => { for (const t of textures) if (!only.length || only.includes(t.out)) await buildTexture(t); },

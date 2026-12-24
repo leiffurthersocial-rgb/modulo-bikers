@@ -4,7 +4,7 @@ import {
   positionWorld, sin, smoothstep, step, texture, time, transformNormalToView, uv, vec2, vec3,
 } from 'three/tsl';
 import type { Assets, Plant } from '../render/assets';
-import { DAMAGE, damageMap } from './decals';
+import { DAMAGE } from './decals';
 import { EDGE, LANE, LANES, ROAD_END, YELLOW } from './layout';
 
 type N = any; // TSL's own types do not follow swizzles through these expressions
@@ -16,8 +16,7 @@ const luma = (c: N): N => c.dot(vec3(0.2126, 0.7152, 0.0722));
  * All ground surfaces share one mapping: uv.x = metres right of the median, uv.y = metres along the road
  * (repeating every 1600 m, which every tile size below divides).
  */
-export function createMaterials({ surfaces: S, plants, macro, grassCard }: Assets) {
-  const damage = damageMap();
+export function createMaterials({ surfaces: S, plants, macro, grassCard, damage }: Assets) {
   const p: N = uv(), t: N = p.x, s: N = p.y, at: N = abs(t);
   const scales = new Map<number, N>();
   /** Large-scale brightness variation around 1. Each scale is read from the texture only once per pixel. */
