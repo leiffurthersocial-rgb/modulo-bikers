@@ -30,6 +30,8 @@ export const defaults = {
   traffic: 1,
   trafficSpeed: 1,
   slowmo: 0.16,
+  // Display
+  fpsLimit: 0, // 0 = as fast as the screen
 };
 export type Tuning = typeof defaults;
 const KEY = 'modulo-tuning';

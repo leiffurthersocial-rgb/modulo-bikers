@@ -8,6 +8,11 @@ export class Autopilot {
   private lane = 1;
   private timer = 0;
   constructor(private cruise: number) {}
+  /** Full speed between two lanes, never slowing for traffic: the busiest view a player can get. */
+  flatOut(bike: Bike): Controls {
+    const aim = clamp(((laneCentre(1) + laneCentre(2)) / 2 - bike.t) * 0.55 / Math.max(bike.v, 12), -0.09, 0.09);
+    return { throttle: 1, brake: 0, rear: 0, steer: clamp((aim - bike.psi) * 9, -0.7, 0.7), pull: false, shift: 0 };
+  }
   controls(dt: number, bike: Bike, traffic: Traffic): Controls {
     this.timer -= dt;
     const gap = (lane: number) => {

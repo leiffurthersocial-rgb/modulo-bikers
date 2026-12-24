@@ -53,6 +53,7 @@ export class Game {
   private perf = { frames: 0, time: 0, worst: 0, script: 0, slow: 0, scale: 1, before: 0, hold: 0 };
   private test?: PerfTest;
   private plain = false;
+  private testCap = 0;
   private began = 0;
 
   constructor(private renderer: THREE.WebGPURenderer, private backend: string, assets: Assets, private quality: Quality) {
@@ -108,14 +109,18 @@ export class Game {
   }
   private toTitle() { this.screen = 'title'; this.rig.view = 'cinematic'; this.ui.show('title'); }
 
+  /** Most frames per second to draw; 0 for no limit. */
+  get limit() { return this.test ? this.testCap : tuning.fpsLimit; }
+
   private startTest() {
     this.screen = 'testing';
     this.ui.show('testing');
     this.rig.view = 'rider';
-    this.bike.reset(300, laneCentre(1), 40);
+    this.bike.reset(300, (laneCentre(1) + laneCentre(2)) / 2, PerfTest.speed);
     this.refill();
     this.sky.stale = true;
     this.test = new PerfTest(this.renderer, {
+      cap: (fps) => { this.testCap = fps; },
       scale: (x) => { this.perf.scale = x; this.resize(); },
       freezeShadows: (on) => { this.sky.frozen = on; this.sky.stale = true; },
       hidePlants: (on) => { this.scenery.bare = on; },
@@ -133,11 +138,11 @@ export class Game {
     const done = t.frame({ gap, script });
     document.getElementById('test-label')!.textContent = `${t.label} (${Math.ceil(t.seconds)} s left)`;
     if (!done) return;
-    const { width, height } = this.renderer.domElement;
+    const { width, height } = this.renderer.domElement, speed = this.bike.v;
     this.endTest();
     this.screen = 'results';
-    this.ui.results(t.rows.map((r) => [r.name, r.fps.toFixed(0), r.low.toFixed(0), `${r.script.toFixed(1)} ms`, r.gpu === null ? 'n/a' : `${r.gpu.toFixed(1)} ms`]), t.verdict(),
-      `${this.quality} preset, ${width} × ${height} pixels, screen ${innerWidth} × ${innerHeight} at ${devicePixelRatio}x, ${this.backend}`);
+    this.ui.results(t.rows.map((r) => [r.name, r.fps.toFixed(0), r.low.toFixed(0), String(r.late), `${r.script.toFixed(1)} ms`, r.gpu === null ? 'n/a' : `${r.gpu.toFixed(1)} ms`]), t.verdict(),
+      `Ridden at ${Math.round(speed * 3.6)} km/h, ${this.quality} preset, ${width} × ${height} pixels, screen ${innerWidth} × ${innerHeight} at ${devicePixelRatio}x, ${this.backend}`);
   }
 
   ride() {
@@ -230,7 +235,8 @@ export class Game {
       dt *= tuning.slowmo + (1 - tuning.slowmo) * clamp((this.wreck.time - 0.7) / 0.8, 0, 1);
       this.slideOut(dt, real);
       this.traffic.update(dt, b);
-    } else if (dt > 0) this.simulate(dt, this.screen !== 'riding' ? this.pilot.controls(dt, b, this.traffic) : c);
+    } else if (dt > 0) this.simulate(dt, this.test ? this.pilot.flatOut(b) : this.screen !== 'riding' ? this.pilot.controls(dt, b, this.traffic) : c);
+    if (this.test) b.v = Math.max(b.v, PerfTest.speed);
     this.time += dt;
     if (b.slide > 0.4 && this.screen === 'riding') this.input.rumble(b.slide * 0.5, 0.3, 60);
 
@@ -273,7 +279,7 @@ export class Game {
     root.rotation.z = -b.show;
     this.model.update(b, dt, this.ui);
     root.updateMatrixWorld();
-    this.scenery.update(b.s, o, dt === 0 && this.time === 0);
+    this.scenery.update(b.s, o, dt === 0 && this.time === 0, b.v);
     for (const [v, m] of this.meshes) {
       const gap = Math.abs(v.s - b.s), near = gap < 900;
       m.group.visible = near;
@@ -304,20 +310,20 @@ export class Game {
     if (!this.test && !long) this.adapt(fps);
   }
   private adapt(fps: number) {
-    const p = this.perf, min = 0.55;
+    const p = this.perf, min = 0.55, goal = Math.min(60, tuning.fpsLimit || 60);
     if (p.hold > 0) { p.hold--; return; }
     // Fewer pixels did not help, so something else is the limit (Low Power Mode locks Safari to 30): keep it sharp.
     if (p.before && fps < p.before * 1.08) {
       p.before = 0; p.scale = 1; p.hold = 30; this.resize();
-      if (this.screen === 'title' && fps < 40 && Math.abs(fps - 30) > 1.5 && canStepDown()) this.stepDown();
+      if (this.screen === 'title' && fps < goal * 0.66 && Math.abs(fps - 30) > 1.5 && canStepDown()) this.stepDown();
       return;
     }
     p.before = 0;
-    // Below 52 fps, drop straight to the resolution that should fit; climb back slowly.
-    p.slow = fps > 58 ? p.slow + 1 : 0;
-    if (fps < 52 && p.scale > min) { p.before = fps; p.scale = Math.max(min, p.scale * Math.max(0.7, Math.sqrt(fps / 62))); this.resize(); }
+    // Well below the goal, drop straight to the resolution that should fit; climb back slowly.
+    p.slow = fps > goal * 0.96 ? p.slow + 1 : 0;
+    if (fps < goal * 0.87 && p.scale > min) { p.before = fps; p.scale = Math.max(min, p.scale * Math.max(0.7, Math.sqrt(fps / goal))); this.resize(); }
     else if (p.slow >= 6 && p.scale < 1) { p.scale = Math.min(1, p.scale + 0.08); p.slow = 0; this.resize(); }
-    else if (this.screen === 'title' && fps < 40 && p.scale <= min && canStepDown()) this.stepDown();
+    else if (this.screen === 'title' && fps < goal * 0.66 && p.scale <= min && canStepDown()) this.stepDown();
   }
   /** Still struggling on the title screen: choose a lighter preset before the ride starts. */
   private stepDown() { if (this.quality !== 'low') setQuality(this.quality === 'high' ? 'medium' : 'low'); }

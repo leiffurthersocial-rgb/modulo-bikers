@@ -1,3 +1,4 @@
+import { PerfTest } from './debug';
 import { Game } from './game';
 import { createRenderer } from './render/renderer';
 import { loadAssets } from './render/assets';
@@ -15,10 +16,12 @@ async function start() {
   addEventListener('resize', () => game.resize());
   game.resize();
   game.warm();
-  if (new URLSearchParams(location.search).has('test')) Object.assign(window, { game, tuning });
+  if (new URLSearchParams(location.search).has('test')) Object.assign(window, { game, tuning, PerfTest });
   let last = performance.now();
   let frames = 0;
   renderer.setAnimationLoop((now: number) => {
+    // A little early counts as on time: screen refreshes never land exactly on the limit.
+    if (game.limit && now - last < 1000 / game.limit - 3) return;
     game.frame(Math.max(0, now - last) / 1000);
     last = now;
     game.render();

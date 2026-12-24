@@ -39,7 +39,7 @@ export class UI {
     $('test-verdict').textContent = verdict;
     $('test-device').textContent = device;
     $('test-rows').replaceChildren(...rows.map((cells) => { const tr = document.createElement('tr'); for (const c of cells) tr.insertCell().textContent = c; return tr; }));
-    const text = [verdict, device, 'Test | average fps | slowest fps | script | graphics', ...rows.map((r) => r.join(' | '))].join('\n');
+    const text = [verdict, device, 'Test | average fps | slowest fps | late frames | script | graphics', ...rows.map((r) => r.join(' | '))].join('\n');
     $('test-copy').onclick = async () => {
       try { await navigator.clipboard.writeText(text); this.toast('Copied'); } catch { this.toast('Copying is blocked here: take a screenshot instead'); }
     };

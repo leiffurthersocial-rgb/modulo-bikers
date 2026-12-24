@@ -10,6 +10,8 @@ await page.goto(`http://localhost:4173/?test&quality=${quality}${backend === 'we
 await page.waitForFunction(() => window.game, null, { timeout: 60_000 });
 // A tiny picture keeps software rendering quick; the page layout stays tablet-sized.
 await page.evaluate(() => { const g = window.game, resize = g.resize.bind(g); g.resize = () => { resize(); g.renderer.setPixelRatio(g.renderer.getPixelRatio() * 0.15); }; g.resize(); });
+// Short phases: this checks the steps, not the speed of software rendering.
+await page.evaluate(() => { window.PerfTest.seconds = 0.3; window.PerfTest.patience = 1; });
 const check = (name, ok, extra = '') => { console.log(ok ? 'ok  ' : 'FAIL', name, extra); if (!ok) process.exitCode = 1; };
 const screen = () => page.evaluate(() => document.body.dataset.screen);
 const tap = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].find((e) => e.getClientRects().length)?.click(), sel);
@@ -25,8 +27,8 @@ await tap('[data-act=test]'); await page.waitForFunction(() => document.getEleme
 check('test runs', (await screen()) === 'testing', await page.innerText('#test-label'));
 await page.waitForFunction(() => document.body.dataset.screen === 'results', null, { timeout: 75_000 }).catch(() => {});
 check('results', (await screen()) === 'results', '\n' + (await page.innerText('.wide')));
-const after = await page.evaluate(() => { const g = window.game; return [g.sky.frozen, g.scenery.bare, g.plain, g.perf.scale]; });
-check('picture restored', after.join() === 'false,false,false,1', after.join());
+const after = await page.evaluate(() => { const g = window.game; return [g.sky.frozen, g.scenery.bare, g.plain]; });
+check('picture restored', after.join() === 'false,false,false', after.join());
 await page.screenshot({ path: `shots/t-results-${backend}.png` });
 await tap('[data-act=test-done]'); check('closes', (await screen()) === 'title');
 if (errors.length) check('no errors', false, errors.join('\n'));

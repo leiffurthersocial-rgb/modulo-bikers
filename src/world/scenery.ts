@@ -17,7 +17,7 @@ const TREES = [['searsia_burchellii', 'searsia_burchellii_large'], ['searsia_bur
 const SCRUB = [['wild_rooibos_bush', 'wild_rooibos_bush_a'], ['searsia_lucida', 'searsia_lucida_d']] as const;
 const SPECIES = [...TREES, ...SCRUB];
 
-interface Chunk { index: number; group: THREE.Group; origin: Frame; lods: THREE.Group[]; sown?: boolean; grass?: THREE.InstancedMesh }
+interface Chunk { index: number; group: THREE.Group; origin: Frame; lods: THREE.Group[]; placed?: string; sown?: boolean; grass?: THREE.InstancedMesh }
 
 /** Streams the road in 100 m pieces, building at most one per frame. */
 export class Scenery {
@@ -29,7 +29,9 @@ export class Scenery {
   private jobs: Generator<void>[] = [];
   constructor(private scene: THREE.Object3D, private road: Road, private assets: Assets, private materials: Materials, private lush: number) {}
 
-  update(s: number, origin: THREE.Vector3, all = false) {
+  update(s: number, origin: THREE.Vector3, all = false, speed = 0) {
+    // Fast riding smears the verge, so about half of the grass goes unseen.
+    const thin = 1 - 0.55 * smoothstep(45, 75, speed);
     const now = Math.floor(s / CHUNK);
     for (const [i, c] of this.chunks) if (i < now - BEHIND || i > now + AHEAD) {
       c.group.traverse((o) => { if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh)) o.geometry.dispose(); else if (o instanceof THREE.InstancedMesh) o.dispose(); });
@@ -46,8 +48,14 @@ export class Scenery {
       if (!this.lush) level = Math.max(1, level);
       c.lods.forEach((g, i) => { g.visible = i === level && !this.bare; });
       if (away <= GRASS && !c.sown && this.lush > 0) { c.sown = true; this.jobs.unshift(this.grass(c)); }
-      if (c.grass) c.grass.visible = away <= GRASS && !this.bare;
+      if (c.grass) { c.grass.visible = away <= GRASS && !this.bare; c.grass.count = Math.round(c.grass.instanceMatrix.count * thin); }
+      // Nothing in a chunk moves by itself, so its matrices only change when the origin does.
+      const spot = `${origin.x},${origin.z},${c.group.children.length},${c.lods[2].children.length}`;
+      if (c.placed === spot) continue;
+      c.placed = spot;
       c.group.position.set(c.origin.x - origin.x, c.origin.y - origin.y, c.origin.z - origin.z);
+      c.group.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
+      c.group.updateMatrixWorld(true);
     }
   }
 
@@ -172,6 +180,7 @@ export class Scenery {
   private *plants(lods: THREE.Group[], index: number, place: (s: number, t: number, y: number) => number[]): Generator<void> {
     const rnd = rng(index * 31 + 5);
     const lists: THREE.Matrix4[][] = SPECIES.map(() => []);
+    const h = this.road.heading(index * CHUNK), ahead = (m: THREE.Matrix4) => m.elements[12] * Math.sin(h) - m.elements[14] * Math.cos(h);
     const put = (kind: number, s: number, t: number, size: number) => {
       v.set(...(place(s, t, groundY(t) - 0.06 * size) as [number, number, number]));
       e.set((rnd() - 0.5) * 0.16, rnd() * 6.28, (rnd() - 0.5) * 0.16);
@@ -190,11 +199,14 @@ export class Scenery {
     for (const [i, [scan, part]] of SPECIES.entries()) {
       yield;
       if (!lists[i].length) continue;
+      // Nearest first: we ride towards +s, and plants in front hide the ones behind from being drawn.
+      lists[i].sort((a, b) => ahead(a) - ahead(b));
       lods.forEach((group, lod) => {
         const mesh = new THREE.InstancedMesh(this.assets.plants[scan].parts.get(`${part}_lod${lod}`)!, this.materials.plants[scan], lists[i].length);
         lists[i].forEach((x, j) => mesh.setMatrixAt(j, x));
         mesh.castShadow = lod < 2 && (i < TREES.length || lod === 0); // the furthest level is beyond the shadows
         mesh.receiveShadow = true;
+        mesh.renderOrder = 1; // after everything solid
         mesh.computeBoundingSphere();
         group.add(mesh);
       });
@@ -208,7 +220,8 @@ export class Scenery {
     const colour = new THREE.Color(), m = new THREE.Matrix4();
     for (let i = 0; i < n; i++) {
       if (i % 400 === 399) yield;
-      const d = rnd() < 0.5 ? -1 : 1, s = (index + rnd()) * CHUNK;
+      // Four passes along the chunk, each nearest first, so thinning out removes grass evenly.
+      const d = rnd() < 0.5 ? -1 : 1, s = (index + (((i * 4) / n) % 1)) * CHUNK;
       const out = 0.55 + rnd() ** 1.7 * 15, t = d * (ROAD_END + out);
       const clump = noise(s * 0.17, 61) * 0.5 + noise(t * 0.9 + s * 0.31, 62) * 0.5;
       const size = (0.3 + rnd() ** 2.5 * 1.0 + clump * 0.3) * (0.5 + 0.6 * smoothstep(0.4, 3.5, out));
@@ -220,6 +233,7 @@ export class Scenery {
     }
     yield;
     mesh.receiveShadow = true;
+    mesh.renderOrder = 2;
     mesh.computeBoundingSphere();
     if (this.chunks.get(index) === chunk) chunk.group.add((chunk.grass = mesh));
     else mesh.dispose();
