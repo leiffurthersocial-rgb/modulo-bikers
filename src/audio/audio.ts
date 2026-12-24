@@ -166,5 +166,15 @@ export class Audio {
     src.connect(g).connect(p).connect(this.out);
     src.start(t, Math.random() * 2); src.stop(t + long);
   }
+  /** Someone did not enjoy that. Falls in pitch and fades as you leave it behind. */
+  horn(truck: boolean, closing: number, pan: number) {
+    if (!this.ready) return;
+    const ctx = this.ctx!, t = ctx.currentTime + 0.25, src = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner(), long = 0.5 + Math.random() * 0.8;
+    src.buffer = this.buffers.get('horn')!; src.loop = true; src.playbackRate.value = (truck ? 0.5 : 0.92 + Math.random() * 0.2) * (SOUND / (SOUND + closing));
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(truck ? 0.8 : 0.5, t + 0.02); g.gain.exponentialRampToValueAtTime(0.02, t + long); g.gain.linearRampToValueAtTime(0, t + long + 0.05);
+    p.pan.value = pan;
+    src.connect(g).connect(p).connect(this.out);
+    src.start(t); src.stop(t + long + 0.1);
+  }
   crash() { this.once('crash0', 1.3); this.once('crash1', 0.8, 0.7, 0.3); }
 }

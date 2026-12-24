@@ -68,12 +68,17 @@ def crash(kind):
         x += a * 1.2 * level(shaped(n / SR, lambda f, b=base: peak(f, b, 3, 9) * high(f, 300)), 1) * env(at, d * .5)
     return np.tanh(x * .75) * np.minimum(1, (n - np.arange(n)) / 4000) * .85
 
+def horn():
+    """Two disc horns a third apart, slightly out of tune with themselves."""
+    n = SR; t = np.arange(n) / SR; f = freqs(n); x = sum(np.tanh(3 * np.sin(2 * np.pi * h * t + p)) for h, p in ((415, 0), (417, 1), (522, 2), (523, .4)))
+    return level(through(x, peak(f, 1900, 1.4, 3) * high(f, 350) * low(f, 5200, 2)), .16)
+
 def scrape():
     n = SR * 2; f = freqs(n); x = shaped(2, lambda f: peak(f, 1250, 5, 6) * peak(f, 2900, 7, 7) * peak(f, 4700, 6, 5) * high(f, 500) * low(f, 7500))
     rough = np.abs(shaped(2, lambda f: low(f, 38, 2))); return np.tanh(level(x * (.35 + rough / rough.mean()), .2) * 1.2)
 
 if __name__ == '__main__':
-    sounds = {f'on{r}': engine(r, 1) for r in RPMS} | {f'off{r}': engine(r, 0) for r in RPMS} | {f'pop{k}': pop(k) for k in range(5)} | {f'crash{k}': crash(k) for k in range(2)} | {'scrape': scrape()}
+    sounds = {f'on{r}': engine(r, 1) for r in RPMS} | {f'off{r}': engine(r, 0) for r in RPMS} | {f'pop{k}': pop(k) for k in range(5)} | {f'crash{k}': crash(k) for k in range(2)} | {'scrape': scrape(), 'horn': horn()}
     # Wind over a helmet: deep rumble plus hiss. Two unrelated copies make it wide.
     for side in 'LR': sounds[f'wind{side}'] = level(shaped(3.7, lambda f: 1 / np.maximum(f, 25) ** .75 * low(f, 5000, 1) * peak(f, 380, .7, 1.7)), .2)
     sounds['roll'] = level(shaped(2.3, lambda f: peak(f, 900, 1.1, 5) * high(f, 160) * low(f, 2600, 1)), .2) # tyres of a passing car

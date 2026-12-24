@@ -18,6 +18,7 @@ export class Vehicle {
   /** -1 left, 1 right, 0 off. */ signal = 0;
   signalTime = 0; moving = false; think = 0; braking = false;
   hit = 0; spin = 0;
+  /** Seconds left of flinching away from a close pass, and to which side. */ startled = 0; shy = 0;
   readonly id: number;
   constructor(id: number) { this.id = id; }
 }
@@ -42,7 +43,7 @@ export class Traffic {
     v.t = laneCentre(v.lane);
     v.want = LANE_SPEED[v.lane] * 0.447 * v.kind.speed * (0.92 + this.rnd() * 0.18);
     v.v = v.want;
-    v.signal = v.accel = v.hit = v.spin = 0;
+    v.signal = v.accel = v.hit = v.spin = v.startled = 0;
     v.moving = false;
     v.think = this.rnd() * 6;
     v.s = s;
@@ -92,7 +93,7 @@ export class Traffic {
   private clear(v: Vehicle, lane: number, rider: Rider) {
     const y = laneCentre(lane);
     for (const o of this.ours) {
-      if (o === v || Math.abs(o.t - y) > 2.6) continue;
+      if (o === v || (o.lane !== lane && Math.abs(o.t - y) > 2.6)) continue; // also someone on their way into it
       const d = Math.abs(o.s - v.s) - (o.kind.length + v.kind.length) / 2;
       if (d < 9 + Math.max(0, (o.s < v.s ? o.v - v.v : v.v - o.v) * 2.5)) return false;
     }
@@ -103,6 +104,16 @@ export class Traffic {
     }
     return true;
   }
+
+  /** Would moving on into the new lane squeeze the bike? */
+  private squeezes(v: Vehicle, rider: Rider) {
+    const side = Math.sign(laneCentre(v.lane) - v.t), room = (rider.t - v.t) * side - v.kind.width / 2;
+    if (room < 0.2 || room > 3.4) return false;
+    const d = v.s - rider.s, reach = v.kind.length / 2 + 2.5;
+    return d > -reach && d < reach + Math.max(0, rider.v - v.v) * 1.1;
+  }
+  /** The bike shot past a hand's width away. */
+  startle(v: Vehicle, from: number) { v.startled = 1.6; v.shy = Math.sign(v.t - from) || 1; }
 
   private drive(v: Vehicle, dt: number, rider: Rider) {
     if (v.hit > 0) { // struck by the bike: hazards on, brake, swerve
@@ -142,7 +153,15 @@ export class Traffic {
       }
       if (v.moving && Math.abs(v.t - laneCentre(v.lane)) < 0.05) { v.signal = 0; v.moving = false; }
     }
-    v.t = approach(v.t, laneCentre(v.lane), clamp(Math.abs(laneCentre(v.lane) - v.t) * 1.3, 0.1, 1.5) * dt);
+    v.startled = Math.max(0, v.startled - dt);
+    if (v.startled > 1.1) v.braking = true; // a dab on the brakes
+    const aim = laneCentre(v.lane) + (v.startled > 0 ? v.shy * 0.4 : 0);
+    if (v.moving && this.squeezes(v, rider)) {
+      // Swerves back if it has only just set off, otherwise holds its line until the bike is past.
+      if (Math.abs(v.t - laneCentre(v.lane)) > 2.1) { v.lane -= v.signal; v.signal = 0; v.moving = false; v.think = 3; }
+      return;
+    }
+    v.t = approach(v.t, aim, clamp(Math.abs(aim - v.t) * (v.startled > 0 ? 3 : 1.3), 0.1, 1.5) * dt);
   }
 
   /** The vehicle the bike is touching, if any. */

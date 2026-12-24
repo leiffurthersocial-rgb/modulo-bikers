@@ -236,6 +236,7 @@ export class Game {
       const gap = Math.abs(v.t - b.t) - v.kind.width / 2 - 0.33, closing = Math.abs(b.v - v.v);
       if (gap > 4 || closing < 3) continue;
       if (this.screen === 'riding') this.audio.pass(closing / (1 + gap * 0.5), clamp((v.t - b.t) / 2, -0.9, 0.9));
+      if (gap < 0.9 && closing > 9) { this.traffic.startle(v, b.t); if (this.screen === 'riding' && Math.random() < 0.4) this.audio.horn(v.kind.name === 'truck', closing, clamp((v.t - b.t) / 2, -0.7, 0.7)); }
       if (gap < 1 && closing > 7) { this.stats.close++; this.rig.jolt = Math.max(this.rig.jolt, 0.35); this.input.rumble(0, 0.4, 90); }
     }
   }
