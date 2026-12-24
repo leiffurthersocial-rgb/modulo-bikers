@@ -1,9 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { clamp, DEG } from '../core/math';
-import { ball, box, clay, loft, merge, rod } from '../world/clay';
+import { ball, box, clay, finish, finishOf, loft, merge, rod } from '../world/clay';
 import { REDLINE, type Bike } from './bike';
 
 const BODY = 0x1f4fae, BLACK = 0x17181a, METAL = 0x9b9ea2, GOLD = 0xb98a2e, GLOVE = 0xc9c9c4, LEATHER = 0x1b1c1f;
+
+finish([BODY], 0.35, 0.2, 1); finish([BLACK], 0.42); finish([METAL], 0.32, 0.9); finish([GOLD], 0.26, 0.95); finish([LEATHER], 0.55); finish([GLOVE], 0.62);
 
 export interface DashInfo { mph: boolean }
 
@@ -127,7 +129,7 @@ export class BikeModel {
     this.wheels[0].rotation.x -= (bike.v / 0.32) * dt * (bike.pitch > 0.05 ? 0.7 : 1);
     this.wheels[1].rotation.x -= (bike.v / 0.32) * dt * (bike.pitch < -0.05 ? 0.3 : 1);
     // The bars flick the wrong way first, as countersteering does.
-    this.bars.rotation.y = clamp(bike.leanRate * 0.035 - bike.lean * 0.05 * (1 - clamp(bike.v / 40, 0, 0.8)), -0.2, 0.2);
+    this.bars.rotation.y = clamp(bike.showRate * 0.035 - bike.show * 0.05 * (1 - clamp(bike.v / 40, 0, 0.8)), -0.2, 0.2);
     this.hand.rotation.x = bike.throttle * 0.22;
     this.fingers.rotation.x = -bike.brake * 0.05;
     this.fingers.position.set(0, bike.brake * 0.004, bike.brake * 0.018);
@@ -144,7 +146,7 @@ export class BikeModel {
     const rpm = Math.round((bike.rpm / REDLINE) * 60) / 60;
     const now = new Date();
     const clock = `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
-    const lean = Math.round(Math.abs(bike.lean) / DEG / 2) * 2;
+    const lean = Math.round(Math.abs(bike.show) / DEG / 2) * 2;
     const key = [speed, rpm, bike.gear, clock, lean, mph, bike.auto].join();
     if (key === this.drawn) return;
     this.drawn = key;
@@ -172,6 +174,7 @@ export class BikeModel {
 function paintTyre(g: THREE.BufferGeometry) {
   const n = g.attributes.position.count, a = new Float32Array(n * 3).fill(0.012);
   g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  finishOf(g, [0.82, 0, 0]);
   g.deleteAttribute('uv');
   return g.toNonIndexed();
 }

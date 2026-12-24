@@ -6,7 +6,7 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 const page = await browser.newPage({ viewport: { width: 320, height: 180 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
-await page.goto(`${process.argv[2] ?? 'http://localhost:4173/'}?test&backend=webgl`);
+await page.goto(`${process.argv[2] ?? 'http://localhost:4173/'}?test&quality=low&backend=webgl`);
 await page.waitForFunction(() => window.game && document.documentElement.dataset.ready, null, { timeout: 60_000 });
 const r = await page.evaluate(() => {
   const { game } = window, { road } = game, Bike = game.bike.constructor, dt = 1 / 120, MPH = 2.23694, D = 57.2958;

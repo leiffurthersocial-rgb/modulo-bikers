@@ -1,11 +1,15 @@
 import { Game } from './game';
 import { createRenderer } from './render/renderer';
-import { tuning } from './tuning';
+import { loadAssets } from './render/assets';
+import { quality, tuning } from './tuning';
 import { SCENARIOS, type Scenario } from './render/sky';
 
 async function start() {
-  const { renderer, backend } = await createRenderer(document.querySelector<HTMLCanvasElement>('#view')!);
-  const game = new Game(renderer, backend);
+  const q = quality();
+  const { renderer, backend } = await createRenderer(document.querySelector<HTMLCanvasElement>('#view')!, q === 'high');
+  const bar = document.querySelector<HTMLElement>('#loading')!;
+  const assets = await loadAssets(renderer, (share) => bar.style.setProperty('--share', String(share)));
+  const game = new Game(renderer, backend, assets, q);
   const asked = new URLSearchParams(location.search).get('sky') ?? '';
   await game.loadSky(asked in SCENARIOS ? (asked as Scenario) : 'lowsun');
   addEventListener('resize', () => game.resize());
@@ -17,8 +21,8 @@ async function start() {
   renderer.setAnimationLoop((now: number) => {
     game.frame(Math.max(0, now - last) / 1000);
     last = now;
-    renderer.render(game.scene, game.camera);
-    if (++frames === 3) document.documentElement.dataset.ready = backend;
+    game.render();
+    if (++frames === 3) { document.documentElement.dataset.ready = backend; bar.remove(); }
   });
 }
 

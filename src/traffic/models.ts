@@ -1,9 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { ball, box, clay, contactShadow, glow, loft, merge, rod } from '../world/clay';
+import { finish } from '../world/clay';
 import type { Vehicle } from './traffic';
 
 const PAINT = [0xc9ccd0, 0x2b2d31, 0x8f959c, 0xf0f0ec, 0x7a1f22, 0x24406b, 0x50575c, 0x9a8f7c];
 const GLASS = 0x14181c, RUBBER = 0x141414, TRIM = 0x26282b;
+finish(PAINT, 0.38, 0.25, 1); finish([GLASS], 0.04, 0, 1); finish([RUBBER], 0.85); finish([TRIM], 0.55); finish([0xd9d9d4], 0.45, 0, 0.3);
 const wheel = (x: number, z: number, r = 0.33, w = 0.23) => rod([x - w / 2, r, z], [x + w / 2, r, z], r, r, RUBBER, 16);
 const wheels = (x: number, zs: number[], r?: number) => zs.flatMap((z) => [wheel(-x, z, r), wheel(x, z, r)]);
 

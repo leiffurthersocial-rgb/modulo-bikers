@@ -1,21 +1,30 @@
 import * as THREE from 'three/webgpu';
-import { rng } from '../core/math';
-import { ball, box, clay, merge, paint, rod } from './clay';
-import { CHUNK, EDGE, groundY, LANE, LANES, MEDIAN_HALF, RAIL, ROAD_END, sideAt, YELLOW } from './layout';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { noise, rng, smoothstep } from '../core/math';
+import type { Assets } from '../render/assets';
+import { box, clay, merge, rod } from './clay';
+import { CHUNK, groundY, MEDIAN_HALF, RAIL, ROAD_END, sideAt } from './layout';
+import type { Materials } from './materials';
 import type { Frame, Road } from './road';
 
 const AHEAD = 13, BEHIND = 3;
 const NAMES = ['Harrow Flats', 'Port Ellery', 'Dunmere', 'Saltmarsh Rd', 'Kestrel Valley', 'Old Quarry', 'Westbrook', 'Marlow Bay'];
-const ASPHALT = 0x3b3c3e, WHITE = 0xd8d8d2, AMBER = 0xc79a35, CONCRETE = 0x8d8b84, STEEL = 0x858b90, GRASS = 0x5c6238;
+const STEEL = 0x858b90;
+/** Chunks this close get full-detail plants, and grass. */
+const DETAIL = 1, GRASS = 3;
+/** Trees first, then low scrub: [scan, part]. */
+const TREES = [['searsia_burchellii', 'searsia_burchellii_large'], ['searsia_burchellii', 'searsia_burchellii_medium'], ['searsia_lucida', 'searsia_lucida_a'], ['searsia_lucida', 'searsia_lucida_b']] as const;
+const SCRUB = [['wild_rooibos_bush', 'wild_rooibos_bush_a'], ['searsia_lucida', 'searsia_lucida_d']] as const;
+const SPECIES = [...TREES, ...SCRUB];
 
-interface Chunk { index: number; group: THREE.Group; origin: Frame }
+interface Chunk { index: number; group: THREE.Group; origin: Frame; near: THREE.Group; far: THREE.Group; grass?: THREE.InstancedMesh }
 
 /** Streams the road in 100 m pieces, building at most one per frame. */
 export class Scenery {
   private chunks = new Map<number, Chunk>();
   private signs = new Map<string, THREE.Material>();
-  private tree = [this.makeTree(1), this.makeTree(2), this.makeTree(3)];
-  constructor(private scene: THREE.Object3D, private road: Road) {}
+  private card = grassCard();
+  constructor(private scene: THREE.Object3D, private road: Road, private assets: Assets, private materials: Materials, private lush: number) {}
 
   update(s: number, origin: THREE.Vector3, all = false) {
     const now = Math.floor(s / CHUNK);
@@ -25,55 +34,54 @@ export class Scenery {
       this.chunks.delete(i);
     }
     for (let i = now - BEHIND; i <= now + AHEAD; i++) if (!this.chunks.has(i)) { this.build(i); if (!all) break; }
-    for (const c of this.chunks.values()) c.group.position.set(c.origin.x - origin.x, c.origin.y - origin.y, c.origin.z - origin.z);
+    for (const c of this.chunks.values()) {
+      const away = Math.max(c.index - now, now - c.index - 1);
+      c.near.visible = away <= DETAIL && this.lush > 0;
+      c.far.visible = !c.near.visible;
+      if (away <= GRASS && !c.grass && this.lush > 0) c.group.add((c.grass = this.grass(c)));
+      if (c.grass) c.grass.visible = away <= GRASS;
+      c.group.position.set(c.origin.x - origin.x, c.origin.y - origin.y, c.origin.z - origin.z);
+    }
   }
 
   private build(index: number) {
     const s0 = index * CHUNK;
     const origin = this.road.at(s0);
     const frames = Array.from({ length: 26 }, (_, i) => this.road.at(s0 + i * 4));
-    /** Road coordinates to chunk space. */
-    const place = (s: number, t: number, y: number): number[] => {
-      const f = this.road.at(s, tmp);
-      return [f.x + Math.cos(f.h) * t - origin.x, f.y + y - origin.y, f.z + Math.sin(f.h) * t - origin.z];
-    };
-    /** Sweeps a profile of [t, y] points along the chunk. */
-    const sweep = (profile: number[][], colour: number, from = 0, to = 25) => {
-      const p: number[] = [], idx: number[] = [], n = profile.length;
-      for (let i = from; i <= to; i++) for (const [t, y] of profile) {
-        const f = frames[i];
+    const place = this.placer(origin);
+    const v0 = ((s0 % 1600) + 1600) % 1600;
+    /**
+     * Sweeps a profile of [t, y] points along the chunk. `flat` surfaces are mapped by their distance from
+     * the median; upright ones by the distance along the profile.
+     */
+    const sweep = (profile: number[][], flat = false) => {
+      const p: number[] = [], u: number[] = [], idx: number[] = [], n = profile.length;
+      const arc = profile.map(() => 0);
+      for (let j = 1; j < n; j++) arc[j] = arc[j - 1] + Math.hypot(profile[j][0] - profile[j - 1][0], profile[j][1] - profile[j - 1][1]);
+      for (let i = 0; i <= 25; i++) for (let j = 0; j < n; j++) {
+        const f = frames[i], [t, y] = profile[j];
         p.push(f.x + Math.cos(f.h) * t - origin.x, f.y + y - origin.y, f.z + Math.sin(f.h) * t - origin.z);
+        u.push(flat ? t : arc[j], v0 + i * 4);
       }
-      for (let i = 0; i < to - from; i++) for (let j = 0; j < n - 1; j++) { const a = i * n + j; idx.push(a, a + 1, a + n, a + 1, a + n + 1, a + n); }
-      const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+      for (let i = 0; i < 25; i++) for (let j = 0; j < n - 1; j++) { const a = i * n + j; idx.push(a, a + 1, a + n, a + 1, a + n + 1, a + n); }
+      const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(u, 2));
       g.setIndex(idx);
       g.computeVertexNormals();
-      return paint(g, colour);
+      return g;
     };
-    const strip = (t: number, w: number, s: number, length: number, colour: number) => {
-      const y = 0.012;
-      const a = place(s, t - w / 2, y), b = place(s, t + w / 2, y), c = place(s + length, t + w / 2, y), d = place(s + length, t - w / 2, y);
-      const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3));
-      g.computeVertexNormals();
-      return paint(g, colour);
-    };
-    const line = (t: number, colour: number) => sweep([[t - 0.075, 0.012], [t + 0.075, 0.012]], colour);
-
-    const flat: THREE.BufferGeometry[] = [sweep([[-ROAD_END, 0], [0, 0], [ROAD_END, 0]], ASPHALT)];
-    const verge = [ROAD_END, 21.5, 23, 25, 27, 30, 34, 40, 50, 75, 130, 260, 520];
-    flat.push(sweep(verge.map((t) => [t, groundY(t) - (t > ROAD_END ? 0.02 : 0)]), GRASS));
-    flat.push(sweep([...verge].reverse().map((t) => [-t, groundY(t) - (t > ROAD_END ? 0.02 : 0)]), GRASS));
-    for (const d of [1, -1]) {
-      flat.push(line(d * YELLOW, AMBER), line(d * EDGE, WHITE));
-      for (let l = 1; l < LANES; l++) for (let s = s0; s < s0 + CHUNK - 1; s += 12.5) flat.push(strip(d * (YELLOW + LANE * l), 0.13, s, 3.4, WHITE));
-    }
-    const solid: THREE.BufferGeometry[] = [sweep([[-MEDIAN_HALF, 0], [-0.17, 0.28], [-0.09, 0.95], [0.09, 0.95], [0.17, 0.28], [MEDIAN_HALF, 0]], CONCRETE)];
+    const verge = [ROAD_END - 0.05, 20.6, 21.5, 23, 25, 27, 30, 34, 40, 50, 75, 130, 260, 520];
+    const land = verge.map((t) => [t, groundY(t) - (t > ROAD_END ? 0.015 : 0.01)]);
+    const road = [sweep([[-ROAD_END, 0], [0, 0], [ROAD_END, 0]], true)];
+    const fields = [sweep(land, true), sweep([...land].reverse().map(([t, y]) => [-t, y]), true)];
+    // The base sits slightly in the road, so no light leaks under it.
+    const concrete = [sweep([[-MEDIAN_HALF, -0.03], [-MEDIAN_HALF + 0.015, 0.07], [-0.17, 0.3], [-0.09, 0.93], [-0.075, 0.95], [0.075, 0.95], [0.09, 0.93], [0.17, 0.3], [MEDIAN_HALF - 0.015, 0.07], [MEDIAN_HALF, -0.03]])];
+    const rails: THREE.BufferGeometry[] = [], solid: THREE.BufferGeometry[] = [];
     const side = sideAt(s0 + 1);
     const border = (t: number, kind: typeof side) => {
       const out = Math.sign(t);
-      if (kind === 'wall') solid.push(sweep([[t - out * 0.1, 0], [t, 0.3], [t + out * 0.05, 0.95], [t + out * 0.3, 0.95], [t + out * 0.3, -0.5]], CONCRETE));
+      if (kind === 'wall') concrete.push(sweep([[t - out * 0.12, -0.03], [t, 0.3], [t + out * 0.05, 0.93], [t + out * 0.07, 0.95], [t + out * 0.3, 0.95], [t + out * 0.3, -0.5]]));
       if (kind !== 'rail') return;
-      solid.push(sweep([[t, 0.45], [t - out * 0.07, 0.51], [t, 0.6], [t - out * 0.07, 0.69], [t, 0.76]], STEEL));
+      rails.push(sweep([[0.015, 0.44], [-0.01, 0.455], [-0.06, 0.5], [-0.07, 0.52], [-0.06, 0.545], [0, 0.585], [0, 0.615], [-0.06, 0.655], [-0.07, 0.68], [-0.06, 0.7], [-0.01, 0.745], [0.015, 0.76]].map(([a, y]) => [t + out * a, y])));
       for (let s = s0; s < s0 + CHUNK; s += 4) { const [x, y, z] = place(s, t + out * 0.12, 0.2); solid.push(box(0.12, 1.1, 0.16, x, y, z, 0x5b5148, 0, -this.road.heading(s))); }
     };
     border(RAIL, side);
@@ -87,17 +95,31 @@ export class Scenery {
     const group = new THREE.Group();
     if (index % 9 === 6) this.gantry(group, solid, s0 + 50, place, index);
 
-    const add = (parts: THREE.BufferGeometry[], cast: boolean) => {
-      const mesh = new THREE.Mesh(merge(parts), clay);
+    const add = (parts: THREE.BufferGeometry[], material: THREE.Material, cast: boolean) => {
+      if (!parts.length) return;
+      const mesh = new THREE.Mesh(parts.length > 1 ? mergeGeometries(parts)! : parts[0], material);
       mesh.receiveShadow = true;
       mesh.castShadow = cast;
       group.add(mesh);
     };
-    add(flat, false);
-    add(solid, true);
-    this.trees(group, index, place);
+    const m = this.materials;
+    add(road, m.asphalt, false);
+    add(fields, m.ground, false);
+    add(concrete, m.concrete, true);
+    add(rails, m.steel, true);
+    if (solid.length) add([merge(solid)], clay, true);
+    const near = new THREE.Group(), far = new THREE.Group();
+    group.add(near, far);
+    this.plants(near, far, index, place);
     this.scene.add(group);
-    this.chunks.set(index, { index, group, origin });
+    this.chunks.set(index, { index, group, origin, near, far });
+  }
+  /** Road coordinates to positions relative to a chunk's origin. */
+  private placer(origin: Frame) {
+    return (s: number, t: number, y: number): number[] => {
+      const f = this.road.at(s, tmp);
+      return [f.x + Math.cos(f.h) * t - origin.x, f.y + y - origin.y, f.z + Math.sin(f.h) * t - origin.z];
+    };
   }
 
   private gantry(group: THREE.Group, solid: THREE.BufferGeometry[], s: number, place: (s: number, t: number, y: number) => number[], seed: number) {
@@ -135,37 +157,61 @@ export class Scenery {
     return m;
   }
 
-  private makeTree(seed: number) {
-    const rnd = rng(seed * 97);
-    const parts = [rod([0, -0.4, 0], [0, 3.2, 0], 0.16, 0.09, 0x4a4037, 6)];
-    for (let i = 0; i < 7; i++) {
-      const a = rnd() * 6.28, r = rnd() * 1.3, size = 1 + rnd() * 0.8;
-      parts.push(ball(size, Math.cos(a) * r, 3 + rnd() * 2.7, Math.sin(a) * r, new THREE.Color().setHSL(0.19 + rnd() * 0.05, 0.28, 0.17 + rnd() * 0.06), 1, 0.8, 1, 7));
-    }
-    return merge(parts);
-  }
-  private trees(group: THREE.Group, index: number, place: (s: number, t: number, y: number) => number[]) {
+  private plants(near: THREE.Group, far: THREE.Group, index: number, place: (s: number, t: number, y: number) => number[]) {
     const rnd = rng(index * 31 + 5);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), k = new THREE.Vector3();
-    const lists: THREE.Matrix4[][] = [[], [], []];
+    const lists: THREE.Matrix4[][] = SPECIES.map(() => []);
+    const put = (kind: number, s: number, t: number, size: number) => {
+      v.set(...(place(s, t, groundY(t) - 0.06 * size) as [number, number, number]));
+      e.set((rnd() - 0.5) * 0.16, rnd() * 6.28, (rnd() - 0.5) * 0.16);
+      lists[kind].push(new THREE.Matrix4().compose(v, q.setFromEuler(e), k.set(size, size * (0.85 + rnd() * 0.35), size)));
+    };
     for (const d of [-1, 1]) {
-      const dense = rnd() < 0.62;
-      const n = dense ? 58 : 12;
-      for (let i = 0; i < n; i++) {
-        const t = d * (dense ? 34 + rnd() ** 1.6 * 60 : 40 + rnd() * 110);
-        v.set(...(place(index * CHUNK + rnd() * CHUNK, t, groundY(t)) as [number, number, number]));
-        const size = 0.9 + rnd() * 0.9;
-        lists[Math.floor(rnd() * 3)].push(m.compose(v, q.setFromAxisAngle(up, rnd() * 6.28), k.set(size, size * (0.9 + rnd() * 0.4), size)).clone());
+      const s = () => (index + rnd()) * CHUNK;
+      // Woods come and go along the road.
+      const dense = smoothstep(-0.25, 0.35, noise(index * 0.23, d > 0 ? 51 : 52));
+      for (let i = 0; i < 22 + dense * 74; i++) {
+        const back = rnd() ** 1.5, t = d * (31 + back * (28 + dense * 45));
+        put(Math.floor(rnd() * TREES.length), s(), t, (rnd() < 0.4 ? 1.5 : 2.2) + rnd() * 1.0 + back * 0.6);
       }
+      for (let i = 0; i < 34; i++) put(TREES.length + (rnd() < 0.6 ? 0 : 1), s(), d * (23.5 + rnd() ** 1.4 * 18), 0.8 + rnd() * 1.1);
     }
-    lists.forEach((list, i) => {
-      if (!list.length) return;
-      const mesh = new THREE.InstancedMesh(this.tree[i], clay, list.length);
-      list.forEach((x, j) => mesh.setMatrixAt(j, x));
-      mesh.castShadow = mesh.receiveShadow = true;
-      mesh.computeBoundingSphere();
-      group.add(mesh);
+    SPECIES.forEach(([scan, part], i) => {
+      if (!lists[i].length) return;
+      [near, far].forEach((group, lod) => {
+        const mesh = new THREE.InstancedMesh(this.assets.plants[scan].parts.get(`${part}_lod${lod}`)!, this.materials.plants[scan], lists[i].length);
+        lists[i].forEach((x, j) => mesh.setMatrixAt(j, x));
+        mesh.castShadow = i < TREES.length || lod === 0;
+        mesh.receiveShadow = true;
+        mesh.computeBoundingSphere();
+        group.add(mesh);
+      });
     });
   }
+
+  private grass({ index, origin }: Chunk) {
+    const rnd = rng(index * 17 + 3), place = this.placer(origin), n = Math.round(9500 * this.lush);
+    const mesh = new THREE.InstancedMesh(this.card, this.materials.grass, n);
+    const colour = new THREE.Color(), m = new THREE.Matrix4();
+    for (let i = 0; i < n; i++) {
+      const d = rnd() < 0.5 ? -1 : 1, s = (index + rnd()) * CHUNK;
+      const out = 0.55 + rnd() ** 1.7 * 15, t = d * (ROAD_END + out);
+      const clump = noise(s * 0.17, 61) * 0.5 + noise(t * 0.9 + s * 0.31, 62) * 0.5;
+      const size = (0.26 + rnd() ** 2.5 * 0.95 + clump * 0.3) * (0.5 + 0.6 * smoothstep(0.4, 3.5, out));
+      v.set(...(place(s, t, groundY(t) - 0.03) as [number, number, number]));
+      e.set((rnd() - 0.5) * 0.25, rnd() * 6.28, (rnd() - 0.5) * 0.25);
+      mesh.setMatrixAt(i, m.compose(v, q.setFromEuler(e), k.set(size, size * (0.8 + rnd() * 0.5), size)));
+      const dry = 0.5 + 0.5 * noise(s * 0.05 + d * 9, 63);
+      mesh.setColorAt(i, colour.setRGB(0.6 + dry * 0.5 + rnd() * 0.25, 0.68 + dry * 0.28 + rnd() * 0.2, 0.55 + dry * 0.2 + rnd() * 0.1));
+    }
+    mesh.receiveShadow = true;
+    mesh.computeBoundingSphere();
+    return mesh;
+  }
+}
+const v = new THREE.Vector3(), k = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
+/** Three crossed cards. The texture is 1.2 m wide and 0.6 m tall. */
+function grassCard() {
+  const g = mergeGeometries([0, 1, 2].map((i) => new THREE.PlaneGeometry(1.2, 0.6).translate(0, 0.3, 0).rotateY((i * Math.PI) / 3 + 0.2)))!;
+  return g;
 }
 const tmp = {} as Frame;

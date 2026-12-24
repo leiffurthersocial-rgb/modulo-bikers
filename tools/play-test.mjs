@@ -8,7 +8,7 @@ const page = await browser.newPage({ viewport: { width: 240, height: 135 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-await page.goto(`${url}?test${backend === 'webgl' ? '&backend=webgl' : ''}`);
+await page.goto(`${url}?test&quality=${process.env.QUALITY ?? "low"}${backend === 'webgl' ? '&backend=webgl' : ''}`);
 await page.waitForFunction(() => document.documentElement.dataset.ready, null, { timeout: 60_000 });
 const state = () => page.evaluate(() => { const g = window.game; return { shown: document.body.dataset.screen, screen: g.screen, mph: Math.round(g.bike.v * 2.237), gear: g.bike.gear + 1, t: +g.bike.t.toFixed(2), view: g.rig.view }; });
 const check = (name, ok, s) => { console.log(ok ? 'ok  ' : 'FAIL', name, JSON.stringify(s)); if (!ok) process.exitCode = 1; };

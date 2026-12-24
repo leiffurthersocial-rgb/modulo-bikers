@@ -11,10 +11,13 @@ export const VIEWS: View[] = ['rider', 'chase', 'cinematic'];
 export class CameraRig {
   view: View = 'rider';
   /** -1 left, 1 right. */ look = 0;
+  /** Wide-angle bend applied afterwards; the lens is widened to make up for what it crops. */ bend = 0;
   /** Kicked by impacts and close passes. */ jolt = 0;
+  /** Set to the lens strength when the film look is on. */ wide = 0;
   private lookNow = 0;
   private surge = 0;
   private lag = 0;
+  private tilt = 0;
   private spot = { s: -1e9, t: 0, y: 0 };
   private rot = new THREE.Euler(0, 0, 0, 'YXZ');
   constructor(readonly camera: THREE.PerspectiveCamera, private road: Road) {}
@@ -24,6 +27,7 @@ export class CameraRig {
     const fast = smoothstep(10, 85, bike.v);
     this.lookNow = damp(this.lookNow, this.look, 9, dt);
     this.surge = damp(this.surge, clamp(bike.accel, -13, 9), 5, dt);
+    this.tilt = damp(this.tilt, bike.show, 9, dt); // the head follows the bike a moment later
     this.jolt = damp(this.jolt, 0, 4, dt);
     const shake = tuning.shake;
     const f = this.road.at(bike.s);
@@ -38,9 +42,9 @@ export class CameraRig {
       const buzz = (bike.rpm / 14000) ** 2 * 0.0011 * shake;
       const gust = fast * fast * 0.006 * shake + this.jolt * 0.03 + bike.offroad * bike.v * 0.0006 + bike.slide * 0.01;
       this.rot.set(
-        Math.atan(f.slope) - 0.27 + bike.pitch * 0.55 + this.surge * 0.0028 + noise(time * 47, 13) * buzz + noise(time * 5.1, 14) * gust,
+        Math.atan(f.slope) - 0.2 + bike.pitch * 0.55 + this.surge * 0.0028 + noise(time * 47, 13) * buzz + noise(time * 5.1, 14) * gust,
         -(f.h + bike.psi) - this.lookNow * 1.25 + noise(time * 4.3, 15) * gust,
-        -bike.lean * tuning.cameraLean + noise(time * 41, 16) * buzz + noise(time * 3.7, 17) * gust * 1.4,
+        -this.tilt * tuning.cameraLean + noise(time * 41, 16) * buzz + noise(time * 3.7, 17) * gust * 1.4,
       );
       cam.quaternion.setFromEuler(this.rot);
     } else if (this.view === 'chase') {
@@ -51,7 +55,7 @@ export class CameraRig {
       cam.position.copy(p);
       cam.up.set(0, 1, 0);
       cam.lookAt(q);
-      cam.rotateZ(-bike.lean * 0.16 + noise(time * 5, 19) * (0.006 * fast + this.jolt * 0.03) * shake);
+      cam.rotateZ(-this.tilt * 0.16 + noise(time * 5, 19) * (0.006 * fast + this.jolt * 0.03) * shake);
       fov = 58 + 16 * fast;
     } else {
       // Trackside: waits ahead, pans as the bike goes by, then jumps on.
@@ -66,6 +70,8 @@ export class CameraRig {
       cam.lookAt(q);
       fov = clamp(560 / Math.max(6, cam.position.distanceTo(q)), 9, 62);
     }
+    this.bend = damp(this.bend, this.wide * (this.view === 'rider' ? 0.34 : this.view === 'chase' ? 0.12 : 0.04), 8, dt);
+    fov = Math.atan(Math.tan((fov * Math.PI) / 360) * (1 + this.bend)) * (360 / Math.PI);
     if (Math.abs(cam.fov - fov) > 0.02) { cam.fov = this.view === 'cinematic' ? fov : lerp(cam.fov, fov, 1 - Math.exp(-6 * dt)); cam.updateProjectionMatrix(); }
   }
 

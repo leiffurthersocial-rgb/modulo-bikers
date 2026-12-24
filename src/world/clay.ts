@@ -1,9 +1,17 @@
 import * as THREE from 'three/webgpu';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { attribute, float } from 'three/tsl';
+import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
-// CLAY STAGE: plain matte shapes with no textures, so gameplay can be tuned first.
-// Milestone 2 replaces the materials and roadside shapes with the scanned assets.
-export const clay = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide });
+// PLACEHOLDER MODELS: vehicles, bike and rider are still simple built shapes. They get plausible surface
+// finishes here, and detailed models in a later milestone.
+export const clay = new THREE.MeshPhysicalNodeMaterial({ vertexColors: true, side: THREE.DoubleSide });
+clay.roughnessNode = attribute('finish', 'vec3').x;
+clay.metalnessNode = attribute('finish', 'vec3').y;
+clay.clearcoatNode = attribute('finish', 'vec3').z;
+clay.clearcoatRoughnessNode = float(0.06);
+/** Colour to [roughness, metalness, clearcoat]. Anything not listed is matte. */
+const FINISH = new Map<THREE.ColorRepresentation, [number, number, number]>();
+export function finish(colours: number[], roughness: number, metalness = 0, clearcoat = 0) { for (const c of colours) FINISH.set(c, [roughness, metalness, clearcoat]); }
 export const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
 
 /** Bakes a colour into the geometry so everything can share one material. */
@@ -13,8 +21,14 @@ export function paint(g: THREE.BufferGeometry, colour: THREE.ColorRepresentation
   const a = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
   g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  finishOf(g, FINISH.get(colour) ?? [0.9, 0, 0]);
   g.deleteAttribute('uv');
   return g.index ? g.toNonIndexed() : g;
+}
+export function finishOf(g: THREE.BufferGeometry, f: [number, number, number]) {
+  const n = g.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) a.set(f, i * 3);
+  g.setAttribute('finish', new THREE.BufferAttribute(a, 3));
 }
 export const box = (w: number, h: number, d: number, x: number, y: number, z: number, colour: THREE.ColorRepresentation, rx = 0, ry = 0, rz = 0) =>
   paint(new THREE.BoxGeometry(w, h, d).applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z)), colour);
@@ -40,8 +54,8 @@ export function loft(sections: number[][], colour: THREE.ColorRepresentation, to
   const quad = (a: number[], b: number[], c: number[], d: number[]) => p.push(...a, ...b, ...c, ...a, ...c, ...d);
   for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < 8; j++) { const k = (j + 1) % 8; quad(rings[i][j], rings[i + 1][j], rings[i + 1][k], rings[i][k]); }
   for (const r of [rings[0], rings[rings.length - 1]]) for (let j = 1; j < 7; j++) p.push(...r[0], ...r[j], ...r[j + 1]);
-  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-  g.computeVertexNormals();
+  // Soft edges, except where panels really meet at an angle.
+  const g = toCreasedNormals(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)), 0.75);
   return paint(g, colour);
 }
 export function merge(parts: THREE.BufferGeometry[]) {

@@ -6,14 +6,17 @@ import { BikeModel } from './bike/model';
 import { CameraRig, VIEWS } from './camera/rig';
 import { approach, clamp, damp } from './core/math';
 import { Input, type Action } from './input/input';
+import type { Assets } from './render/assets';
+import { Post } from './render/post';
 import { Sky, type Scenario } from './render/sky';
 import { VehicleMesh } from './traffic/models';
 import { Traffic, type Vehicle } from './traffic/traffic';
-import { tuning } from './tuning';
+import { type Quality, tuning } from './tuning';
 import { createPanel } from './ui/panel';
 import { UI, type Screen } from './ui/ui';
 import { laneCentre } from './world/layout';
 import { contactShadow } from './world/clay';
+import { createMaterials } from './world/materials';
 import { Road } from './world/road';
 import { Scenery } from './world/scenery';
 
@@ -27,7 +30,9 @@ export class Game {
   readonly road = new Road();
   screen: Screen = 'title';
   private model = new BikeModel();
-  private scenery = new Scenery(this.scene, this.road);
+  private scenery: Scenery;
+  private post?: Post;
+  private lastFrame = 0;
   private rig = new CameraRig(this.camera, this.road);
   private meshes = new Map<Vehicle, VehicleMesh>();
   private origin = new THREE.Vector3();
@@ -45,12 +50,15 @@ export class Game {
   private showPerf = new URLSearchParams(location.search).has('perf');
   private perf = { frames: 0, time: 0, slow: 0, scale: 1 };
 
-  constructor(private renderer: THREE.WebGPURenderer, private backend: string) {
-    this.sky = new Sky(this.scene, renderer);
+  constructor(private renderer: THREE.WebGPURenderer, private backend: string, assets: Assets, quality: Quality) {
+    const high = quality === 'high';
+    this.sky = new Sky(this.scene, renderer, high);
+    this.scenery = new Scenery(this.scene, this.road, assets, createMaterials(assets), high ? 1 : 0);
+    if (high) this.post = new Post(renderer, this.scene, this.camera);
     this.shade.add(contactShadow(0.95, 2.4));
     this.scene.add(this.model.root, this.shade);
     this.input = new Input((a) => this.act(a));
-    this.panel = createPanel({ sky: (s) => void this.sky.load(s), traffic: () => this.refill(), toast: (t) => this.ui.toast(t) });
+    this.panel = createPanel({ sky: (s) => void this.loadSky(s), traffic: () => this.refill(), toast: (t) => this.ui.toast(t) });
     document.getElementById('start')!.addEventListener('click', () => this.act('confirm'));
     document.getElementById('again')!.addEventListener('click', () => this.act('confirm'));
     document.getElementById('resume')!.addEventListener('click', () => this.act('pause'));
@@ -60,7 +68,7 @@ export class Game {
     this.rig.view = 'cinematic';
     this.ui.show('title');
   }
-  loadSky(name: Scenario) { return this.sky.load(name); }
+  async loadSky(name: Scenario) { const look = await this.sky.load(name); this.post?.grade(look); }
 
   private refill() {
     for (const m of this.meshes.values()) this.scene.remove(m.group);
@@ -123,7 +131,7 @@ export class Game {
     b.v = Math.max(0, b.v - 8 * dt);
     b.s += (b.v * Math.cos(b.psi) * dt) / Math.max(0.3, 1 - f.k * b.t);
     b.t = clamp(b.t + b.v * Math.sin(b.psi) * dt, 0.9, 40);
-    b.lean = approach(b.lean, w.side * 1.42, 4.5 * dt);
+    b.lean = b.show = approach(b.show, w.side * 1.42, 4.5 * dt);
     b.pitch = damp(b.pitch, 0, 5, dt);
     b.leanRate = b.brake = b.throttle = 0;
     b.scrape = b.v > 1 ? 1 : 0;
@@ -180,12 +188,21 @@ export class Game {
     const view = this.rig.view;
     if (this.screen === 'crashed' && view === 'rider') this.rig.view = 'chase';
     this.rig.look = this.input.look;
+    this.rig.wide = this.post ? tuning.lens : 0;
     this.model.setFirstPerson(this.rig.view === 'rider');
     this.rig.update(real, b, this.origin, this.time, this.model.root);
     this.rig.view = view;
+    const ahead = this.road.at(b.s + 45), o = this.origin;
+    this.camera.updateMatrixWorld();
+    this.sky.follow(ahead.x - o.x, ahead.y - o.y, ahead.z - o.z, this.camera);
     this.audio.update(b, this.screen === 'riding' || (this.screen === 'crashed' && !this.wreck.carded));
     this.ui.hud(b.v, b.gear, this.screen === 'riding' && view !== 'rider');
     this.measure(real);
+    this.lastFrame = this.screen === 'paused' ? 0 : dt;
+  }
+  render() {
+    if (this.post) this.post.render(this.lastFrame, tuning.motionBlur, this.rig.bend);
+    else this.renderer.render(this.scene, this.camera);
   }
 
   private place(dt: number) {
@@ -200,7 +217,7 @@ export class Game {
     // Stays flat on the road while the bike leans over it.
     this.shade.position.set(root.position.x, f.y - o.y, root.position.z);
     this.shade.rotation.set(root.rotation.x, root.rotation.y, 0, 'YXZ');
-    root.rotation.z = -b.lean;
+    root.rotation.z = -b.show;
     this.model.update(b, dt, this.ui);
     root.updateMatrixWorld();
     this.scenery.update(b.s, o, dt === 0 && this.time === 0);
@@ -214,8 +231,6 @@ export class Game {
       m.group.rotation.set(Math.atan(g.slope) * away, -g.h + (away < 0 ? Math.PI : 0) - v.spin * 0.25, 0, 'YXZ');
       m.sync(v, this.time + v.id * 0.13);
     }
-    const ahead = this.road.at(b.s + 45);
-    this.sky.follow(ahead.x - o.x, ahead.y - o.y, ahead.z - o.z);
   }
   /** Fills the whole view at once, before the first frame. */
   warm() { this.scenery.update(this.bike.s, this.origin, true); this.place(0); }

@@ -4,7 +4,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const [url = 'http://localhost:4173/', ...sets] = process.argv.slice(2);
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 160, height: 90 } });
-await page.goto(`${url}?test&backend=webgl`);
+await page.goto(`${url}?test&quality=low&backend=webgl`);
 await page.waitForFunction(() => window.game && document.documentElement.dataset.ready, null, { timeout: 60_000 });
 const rows = await page.evaluate((sets) => {
   const { game, tuning } = window, Bike = game.bike.constructor, dt = 1 / 120, before = { ...tuning }, rows = [];

@@ -221,6 +221,7 @@ async function buildPlants() {
   await MeshoptEncoder.ready;
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
   for (const plant of plants) {
+    if (only.length && !only.includes(plant.id)) continue;
     const { gltf } = (await phFiles(plant.id)).gltf['1k'];
     const file = await download(gltf.url, join(SRC, plant.id, `${plant.id}.gltf`));
     await Promise.all(Object.entries(gltf.include).map(([path, f]) => download(f.url, join(SRC, plant.id, path))));
@@ -270,9 +271,34 @@ async function buildPlants() {
     writeFileSync(join(OUT, `${plant.id}.glb`), glb);
     console.log(`  ${plant.id}.glb ${kb(glb.length)}`);
     const map = (kind) => join(SRC, plant.id, 'textures', `${plant.id}_${kind}_1k.jpg`);
-    await ktx2(await sharp(map('diff')).png().toBuffer(), `${plant.id}_color`, 'color');
+    await ktx2(await cutout(map('diff'), await alphaMap(plant.id)), `${plant.id}_color`, 'color');
     await ktx2(await sharp(map('nor_gl')).resize(512).png().toBuffer(), `${plant.id}_normal`, 'normal');
   }
+}
+
+/** Poly Haven ships leaf outlines as a separate map that its glTF does not reference. */
+async function alphaMap(id) {
+  const { url } = (await phFiles(id)).Alpha['1k'].png;
+  return download(url, join(SRC, id, 'textures', `${id}_alpha_1k.png`));
+}
+/** Colour plus alpha, with the colour bled outwards so smaller mip levels do not get dark edges. */
+async function cutout(color, alpha) {
+  const { data: rgb, info } = await sharp(color).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const raw = { width: info.width, height: info.height, channels: 4 };
+  const a = await sharp(alpha).resize(info.width, info.height).toColourspace('b-w').extractChannel(0).raw().toBuffer();
+  const out = Buffer.alloc(a.length * 4), pre = Buffer.alloc(a.length * 4);
+  for (let i = 0; i < a.length; i++) {
+    for (let c = 0; c < 3; c++) { out[i * 4 + c] = rgb[i * 3 + c]; pre[i * 4 + c] = (rgb[i * 3 + c] * a[i]) / 255; }
+    out[i * 4 + 3] = pre[i * 4 + 3] = a[i];
+  }
+  for (const radius of [2, 8, 40]) {
+    const blur = await sharp(pre, { raw }).blur(radius).raw().toBuffer();
+    for (let i = 0; i < a.length; i++) if (pre[i * 4 + 3] < 128 && blur[i * 4 + 3] > 4) {
+      for (let c = 0; c < 3; c++) out[i * 4 + c] = Math.min(255, (blur[i * 4 + c] * 255) / blur[i * 4 + 3]);
+      if (radius < 40) { for (let c = 0; c < 3; c++) pre[i * 4 + c] = out[i * 4 + c]; pre[i * 4 + 3] = 255; }
+    }
+  }
+  return sharp(out, { raw }).png().toBuffer();
 }
 
 /** The grass scan is only fetched here; tools/bake-grass.mjs renders it to a card texture. */
@@ -280,6 +306,8 @@ async function fetchGrass() {
   const { gltf } = (await phFiles(grassScan)).gltf['1k'];
   await download(gltf.url, join(SRC, grassScan, `${grassScan}.gltf`));
   await Promise.all(Object.entries(gltf.include).map(([path, f]) => download(f.url, join(SRC, grassScan, path))));
+  const color = join(SRC, grassScan, 'textures', `${grassScan}_diff_1k.jpg`);
+  writeFileSync(join(SRC, 'grass_cutout.png'), await cutout(color, await alphaMap(grassScan)));
 }
 
 // ---------------------------------------------------------------- credits
@@ -307,7 +335,7 @@ async function buildCredits() {
 const steps = {
   sky: async () => { for (const s of skies) await buildSky(s); },
   textures: async () => { for (const t of textures) if (!only.length || only.includes(t.out)) await buildTexture(t); },
-  plants: async () => { await buildPlants(); await fetchGrass(); },
+  plants: async () => { await buildPlants(); if (!only.length || only.includes(grassScan)) await fetchGrass(); },
   credits: buildCredits,
 };
 // `textures:grass,dirt` limits the step to those outputs, so several can run side by side.

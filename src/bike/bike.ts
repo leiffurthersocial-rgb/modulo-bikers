@@ -30,6 +30,7 @@ export class Bike {
   s = 0; t = 0; v = 0;
   /** Heading relative to the road. */ psi = 0;
   lean = 0; leanRate = 0;
+  /** The lean you see: follows the physics on a soft spring, so quick steering still looks fluid. */ show = 0; showRate = 0;
   /** Nose up is positive. */ pitch = 0; pitchRate = 0;
   gear = 0; rpm = IDLE; auto = true;
   throttle = 0; brake = 0; steer = 0;
@@ -40,7 +41,7 @@ export class Bike {
   crash: CrashKind | null = null;
 
   reset(s: number, t: number, v: number) {
-    Object.assign(this, { s, t, v, psi: 0, lean: 0, leanRate: 0, pitch: 0, pitchRate: 0, slide: 0, scrape: 0, accel: 0, lateral: 0, crash: null, shiftTimer: 0, throttle: 0, brake: 0, steer: 0 });
+    Object.assign(this, { s, t, v, psi: 0, lean: 0, leanRate: 0, show: 0, showRate: 0, pitch: 0, pitchRate: 0, slide: 0, scrape: 0, accel: 0, lateral: 0, crash: null, shiftTimer: 0, throttle: 0, brake: 0, steer: 0 });
     this.gear = Math.max(0, RATIOS.findIndex((r) => this.rpmAt(v, r) < 9000));
   }
   private rpmAt(v: number, ratio: number) { return (v / WHEEL) * ratio * 9.549; }
@@ -151,7 +152,7 @@ export class Bike {
     const max = tuning.maxLean * DEG * lerp(0.45, 1, smoothstep(3, 18, this.v)) * lerp(1, 0.84, smoothstep(45, 85, this.v));
     const speed = Math.max(this.v, 9);
     const bend = Math.atan((this.v * speed * k) / (G * tuning.steerGain)) * tuning.curveAssist;
-    const align = clamp(Math.atan((-this.psi * 2.6 * speed) / G), -0.85, 0.85) * free * tuning.straighten * smoothstep(1, 6, this.v);
+    const align = clamp(Math.atan((-this.psi * 2.6 * speed) / G), -0.65 * max, 0.65 * max) * free * tuning.straighten * smoothstep(1, 6, this.v);
     // Holding the key drifts across the lanes at a steady rate instead of turning the bike sideways.
     const widest = Math.min(0.5, tuning.sideSpeed / speed);
     const room = 1 - smoothstep(0.55, 1.05, (this.psi * Math.sign(this.steer)) / widest);
@@ -160,6 +161,9 @@ export class Bike {
     this.leanRate += (w * w * (target - this.lean) - 1.7 * w * this.leanRate) * dt;
     this.leanRate = clamp(this.leanRate, -7, 7);
     this.lean += this.leanRate * dt;
+    const f = tuning.leanFlow;
+    this.showRate += (f * f * (this.lean * tuning.leanShown - this.show) - 2 * f * this.showRate) * dt;
+    this.show += this.showRate * dt;
   }
 
   private traction(dt: number, push: number, grip: number) {

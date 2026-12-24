@@ -3,7 +3,7 @@
 /** Lighting scenarios. Each becomes sky_<name>.hdr + .json; how it is exposed and graded is in src/scenarios.ts. */
 export const skies = [
   { name: 'dusk', id: 'qwantani_sunrise_puresky', res: '2k', sunLeftOfRoadDeg: 75 },
-  { name: 'lowsun', id: 'syferfontein_6d_clear_puresky', res: '2k', sunLeftOfRoadDeg: 24 },
+  { name: 'lowsun', id: 'syferfontein_6d_clear_puresky', res: '2k', sunLeftOfRoadDeg: 50 },
 ];
 
 /** size = output pixels. Metres per tile are set where the material is used. */
