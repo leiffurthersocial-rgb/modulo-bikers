@@ -70,10 +70,9 @@ export class Sky {
       new HDRLoader().loadAsync(`assets/sky_${name}.hdr`),
       fetch(`assets/sky_${name}.json`).then((r) => r.json() as Promise<{ sunDirection: [number, number, number] }>),
     ]);
-    map.mapping = THREE.EquirectangularReflectionMapping;
     this.scene.environment?.dispose();
-    this.scene.environment = map;
-    const picture = map.clone(); // same pixels, sampled directly for the background
+    this.scene.environment = shrink(map);
+    const picture = map; // sampled directly for the background
     Object.assign(picture, { mapping: THREE.UVMapping, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true });
     this.skyMap.value.dispose();
     this.skyMap.value = picture;
@@ -128,9 +127,9 @@ export class Sky {
       this.light.target.position.set(0, 0, 0);
       this.light.position.copy(this.dir).multiplyScalar(200);
       if (Math.abs(this.lens - camera.fov * camera.aspect) > 1.5) { this.lens = camera.fov * camera.aspect; this.shadows.updateFrustums(); this.stale = true; }
-      // The furthest cascade holds only things that stand still, so it can be a few frames old.
+      // With three cascades the furthest holds only things that stand still, so it can be a few frames old.
       const last = this.shadows.lights.at(-1) as unknown as { shadow?: THREE.LightShadow } | undefined;
-      if (last?.shadow) { last.shadow.autoUpdate = false; if (!this.frozen && (this.stale || ++this.tick % 4 === 0)) last.shadow.needsUpdate = true; this.stale = false; }
+      if (last?.shadow) { last.shadow.autoUpdate = false; if (!this.frozen && (this.stale || ++this.tick % (this.cascades === 3 ? 4 : 1) === 0)) last.shadow.needsUpdate = true; this.stale = false; }
       for (const l of this.shadows.lights.slice(0, -1) as unknown as { shadow: THREE.LightShadow }[]) l.shadow.autoUpdate = !this.frozen;
       return;
     }
@@ -141,6 +140,22 @@ export class Sky {
     this.light.target.position.set(snap(x), snap(y), snap(z));
     this.light.position.copy(this.light.target.position).addScaledVector(this.dir, 200);
   }
+}
+
+/** Half-size copy for reflections and ambient light, which never show the full detail. */
+function shrink(map: THREE.DataTexture) {
+  const { image } = map, { width, height } = image, data = image.data as Uint16Array, w = width >> 1, h = height >> 1;
+  const out = new Uint16Array(w * h * 4), { fromHalfFloat: read, toHalfFloat: write } = THREE.DataUtils;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 4; c++) {
+    const i = (y * 2 * width + x * 2) * 4 + c, j = i + width * 4;
+    out[(y * w + x) * 4 + c] = write((read(data[i]) + read(data[i + 4]) + read(data[j]) + read(data[j + 4])) / 4);
+  }
+  const small = new THREE.DataTexture(out, w, h, THREE.RGBAFormat, THREE.HalfFloatType, THREE.EquirectangularReflectionMapping);
+  small.flipY = map.flipY;
+  small.colorSpace = map.colorSpace;
+  small.minFilter = small.magFilter = THREE.LinearFilter;
+  small.needsUpdate = true;
+  return small;
 }
 
 function hillRing() {

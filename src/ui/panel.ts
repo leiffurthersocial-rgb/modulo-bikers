@@ -1,4 +1,5 @@
 import GUI from 'lil-gui';
+import { copyText } from './ui';
 import { SCENARIOS, type Scenario } from '../render/sky';
 import { defaults, quality, type Quality, saveTuning, setQuality, tuning } from '../tuning';
 
@@ -21,7 +22,8 @@ export function createPanel(on: { sky: (s: Scenario) => void; traffic: () => voi
   gui.add(tuning, 'fpsLimit', { 'As fast as the screen': 0, '60': 60, '30': 30 }).name('Frame rate limit');
   gui.add({ copy: async () => {
     const changed = Object.fromEntries(Object.entries(tuning).filter(([k, v]) => v !== defaults[k as keyof typeof defaults]));
-    try { await navigator.clipboard.writeText(JSON.stringify(changed)); on.toast('Copied your changes'); } catch { prompt('Copy your changes:', JSON.stringify(changed)); }
+    const text = JSON.stringify(changed);
+    on.toast((await copyText(text)) ? 'Copied your changes' : text);
   } }, 'copy').name('Copy my changes');
   gui.add({ reset: () => { Object.assign(tuning, defaults); gui.controllersRecursive().forEach((c) => c.updateDisplay()); saveTuning(); on.traffic(); } }, 'reset').name('Reset to defaults');
   gui.onFinishChange(saveTuning);

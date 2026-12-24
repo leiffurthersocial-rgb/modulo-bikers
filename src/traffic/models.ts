@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { ball, box, clay, contactShadow, glow, loft, merge, rod } from '../world/clay';
+import { ball, box, clay, contactShadow, glow, loft, merge, rod, release } from '../world/clay';
 import { finish } from '../world/clay';
 import type { Vehicle } from './traffic';
 
@@ -62,6 +62,8 @@ export class VehicleMesh {
     this.group.add(this.body, this.tail, this.stop, this.left, this.right, this.shade);
     scene.add(this.group);
   }
+  /** Shapes are shared between vehicles, so only the meshes go. */
+  dispose() { this.group.removeFromParent(); this.group.traverse(release); }
   sync(v: Vehicle, time: number, distance: number) {
     // Beyond this a soft patch on the road is enough, and it keeps moving things out of the far shadow map.
     this.body.castShadow = distance < 62;

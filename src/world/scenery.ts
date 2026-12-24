@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noise, rng, smoothstep } from '../core/math';
 import type { Assets } from '../render/assets';
-import { box, clay, merge, rod } from './clay';
+import { box, clay, merge, release, rod } from './clay';
 import { CHUNK, groundY, MEDIAN_HALF, RAIL, ROAD_END, sideAt } from './layout';
 import type { Materials } from './materials';
 import type { Frame, Road } from './road';
@@ -34,11 +34,16 @@ export class Scenery {
     const thin = 1 - 0.55 * smoothstep(45, 75, speed);
     const now = Math.floor(s / CHUNK);
     for (const [i, c] of this.chunks) if (i < now - BEHIND || i > now + AHEAD) {
-      c.group.traverse((o) => { if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh)) o.geometry.dispose(); else if (o instanceof THREE.InstancedMesh) o.dispose(); });
+      c.group.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); else if (o instanceof THREE.Mesh) { o.geometry.dispose(); release(o); } });
       this.scene.remove(c.group);
       this.chunks.delete(i);
     }
-    for (let i = now - BEHIND; i <= now + AHEAD; i++) if (!this.chunks.has(i)) { this.jobs.push(this.build(i)); if (!all) break; }
+    for (let i = now - BEHIND; i <= now + AHEAD; i++) if (!this.chunks.has(i)) {
+      const job = this.build(i);
+      job.next(); // registers the chunk now, so it cannot be queued twice
+      this.jobs.push(job);
+      if (!all) break;
+    }
     const until = performance.now() + (all ? 1e9 : 1.5);
     while (this.jobs.length) { if (this.jobs[0].next().done) this.jobs.shift(); if (performance.now() > until) break; }
     for (const c of this.chunks.values()) {
@@ -47,7 +52,7 @@ export class Scenery {
       if (level < 0) level = REACH.length;
       if (!this.lush) level = Math.max(1, level);
       c.lods.forEach((g, i) => { g.visible = i === level && !this.bare; });
-      if (away <= GRASS && !c.sown && this.lush > 0) { c.sown = true; this.jobs.unshift(this.grass(c)); }
+      if (away <= GRASS && !c.sown && this.lush > 0) { c.sown = true; this.jobs.push(this.grass(c)); }
       if (c.grass) { c.grass.visible = away <= GRASS && !this.bare; c.grass.count = Math.round(c.grass.instanceMatrix.count * thin); }
       // Nothing in a chunk moves by itself, so its matrices only change when the origin does.
       const spot = `${origin.x},${origin.z},${c.group.children.length},${c.lods[2].children.length}`;
@@ -219,7 +224,7 @@ export class Scenery {
     const mesh = new THREE.InstancedMesh(this.card, this.materials.grass, n);
     const colour = new THREE.Color(), m = new THREE.Matrix4();
     for (let i = 0; i < n; i++) {
-      if (i % 400 === 399) yield;
+      if (i % 400 === 399) { yield; if (this.chunks.get(index) !== chunk) { mesh.dispose(); return; } }
       // Four passes along the chunk, each nearest first, so thinning out removes grass evenly.
       const d = rnd() < 0.5 ? -1 : 1, s = (index + (((i * 4) / n) % 1)) * CHUNK;
       const out = 0.55 + rnd() ** 1.7 * 15, t = d * (ROAD_END + out);

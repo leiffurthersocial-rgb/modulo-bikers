@@ -46,6 +46,8 @@ export class Audio {
     this.wind = hiss('lowpass');
     this.tyre = hiss('bandpass');
   }
+  /** Silent at once when the page is hidden; start() brings it back. */
+  sleep() { void this.ctx?.suspend(); }
   update(bike: Bike, live: boolean) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, set = (p: AudioParam, v: number, k = 0.03) => p.setTargetAtTime(v, t, k);

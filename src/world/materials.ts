@@ -34,7 +34,7 @@ export function createMaterials({ surfaces: S, plants, macro, grassCard }: Asset
     const tracks: N = gauss(lanePos, 0.27, 0.1).add(gauss(lanePos, 0.73, 0.1)).mul(inLanes);
     const drip: N = gauss(lanePos, 0.5, 0.085).mul(inLanes);
     const fine: N = texture(S.asphalt.color, p.div(2.5));
-    const orh: N = texture(S.asphalt.orh, p.div(2.5));
+    const orh: N = texture(S.asphalt.orh!, p.div(2.5));
     const d: N = texture(damage, vec2(at.sub(YELLOW).div(DAMAGE.width), s.add(step(t, 0).mul(17)).div(DAMAGE.length)));
     const where: N = smoothstep(0.35, 0.65, patchy).mul(0.55).add(0.45);
     const tar: N = smoothstep(0.35, 0.65, d.r).mul(inLanes), crack: N = d.g.mul(inLanes).mul(where), stain: N = d.b.mul(inLanes).mul(where);
@@ -90,7 +90,7 @@ export function createMaterials({ surfaces: S, plants, macro, grassCard }: Asset
     const dirt: N = both(S.dirt.color, 2.5, 8).rgb, gravel: N = texture(S.shoulder.color, p.div(2)).rgb;
     ground.colorNode = mix(mix(gravel.mul(0.75), dirt.mul(0.5), toDirt), dry.mul(0.5), toGrass).mul(big(100).mul(0.5).add(0.5));
     ground.roughnessNode = float(0.96);
-    const o: N = mix(texture(S.dirt.orh, p.div(2.5)).r, texture(S.grass.orh, p.div(2)).r, toGrass);
+    const o: N = mix(texture(S.dirt.orh!, p.div(2.5)).r, texture(S.grass.orh!, p.div(2)).r, toGrass);
     ground.aoNode = o;
     ground.normalNode = bumps(mix(texture(S.dirt.normal, p.div(2.5)), texture(S.grass.normal, p.div(2)), toGrass), 1.1);
   }
@@ -102,7 +102,7 @@ export function createMaterials({ surfaces: S, plants, macro, grassCard }: Asset
     const joint: N = smoothstep(0.03, 0.012, abs(fract(s.div(6.25)).sub(0.5)).mul(6.25));
     const low: N = smoothstep(0.55, 0.0, h).mul(0.45);
     concrete.colorNode = texture(S.concrete.color, p.div(2)).rgb.mul(vec3(0.6, 0.575, 0.53)).mul(streak.mul(0.55).add(0.42)).mul(big(12.5).mul(0.5).add(0.5)).mul(low.oneMinus()).mul(joint.mul(0.75).oneMinus());
-    concrete.roughnessNode = texture(S.concrete.orh, p.div(2)).g.mul(0.4).add(0.55);
+    concrete.roughnessNode = texture(S.concrete.orh!, p.div(2)).g.mul(0.4).add(0.55);
     concrete.normalNode = bumps(texture(S.concrete.normal, p.div(2)), 0.8);
   }
 
@@ -110,7 +110,7 @@ export function createMaterials({ surfaces: S, plants, macro, grassCard }: Asset
   {
     const m: N = texture(S.galvanised.color, p.div(1.25));
     steel.colorNode = m.rgb.mul(0.8).mul(big(6.25).mul(0.4).add(0.55));
-    steel.roughnessNode = texture(S.galvanised.orh, p.div(1.25)).g.mul(0.4).add(0.34);
+    steel.roughnessNode = texture(S.galvanised.orh!, p.div(1.25)).g.mul(0.4).add(0.34);
     steel.normalNode = bumps(texture(S.galvanised.normal, p.div(1.25)), 0.5);
   }
 

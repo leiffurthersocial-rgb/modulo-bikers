@@ -9,7 +9,7 @@ async function start() {
   const q = quality();
   const { renderer, backend } = await createRenderer(document.querySelector<HTMLCanvasElement>('#view')!, PRESETS[q].film);
   const bar = document.querySelector<HTMLElement>('#loading')!;
-  const assets = await loadAssets(renderer, (share) => bar.style.setProperty('--share', String(share)));
+  const assets = await loadAssets(renderer, PRESETS[q].anisotropy, (share) => bar.style.setProperty('--share', String(share)));
   const game = new Game(renderer, backend, assets, q);
   const asked = new URLSearchParams(location.search).get('sky') ?? '';
   await game.loadSky(asked in SCENARIOS ? (asked as Scenario) : 'lowsun');
@@ -24,6 +24,8 @@ async function start() {
     if (game.limit && now - last < 1000 / game.limit - 3) return;
     game.frame(Math.max(0, now - last) / 1000);
     last = now;
+    // A paused picture stands still: redrawing it now and then saves battery and heat.
+    if (game.idle && frames % 10) { frames++; return; }
     game.render();
     if (++frames === 3) { document.documentElement.dataset.ready = backend; bar.remove(); }
   });

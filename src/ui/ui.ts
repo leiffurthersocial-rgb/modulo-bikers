@@ -41,8 +41,22 @@ export class UI {
     $('test-rows').replaceChildren(...rows.map((cells) => { const tr = document.createElement('tr'); for (const c of cells) tr.insertCell().textContent = c; return tr; }));
     const text = [verdict, device, 'Test | average fps | slowest fps | late frames | script | graphics', ...rows.map((r) => r.join(' | '))].join('\n');
     $('test-copy').onclick = async () => {
-      try { await navigator.clipboard.writeText(text); this.toast('Copied'); } catch { this.toast('Copying is blocked here: take a screenshot instead'); }
+      this.toast((await copyText(text)) ? 'Copied' : 'Copying is blocked here: take a screenshot instead');
     };
     this.show('results');
   }
+}
+
+/** Embedded pages may block the clipboard; the older way often still works there. */
+export async function copyText(text: string) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* try the older way */ }
+  const box = document.createElement('textarea');
+  box.value = text;
+  box.style.cssText = 'position:fixed;opacity:0';
+  document.body.append(box);
+  box.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { /* blocked too */ }
+  box.remove();
+  return ok;
 }

@@ -87,3 +87,6 @@ function shadowMaterial() {
   g.putImageData(d, 0, 0);
   return (shadowMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
 }
+
+/** Lets the renderer forget a mesh. Without this it keeps its own record of every mesh it ever drew. */
+export const release = (o: THREE.Object3D) => (o as THREE.EventDispatcher<{ dispose: object }>).dispatchEvent({ type: 'dispose' });

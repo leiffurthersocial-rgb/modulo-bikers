@@ -50,21 +50,25 @@ export function saveTuning() { try { localStorage.setItem(KEY, JSON.stringify(tu
 export type Quality = 'high' | 'medium' | 'low';
 /** What each preset spends. `pixels` caps the internal resolution, which matters most on high-density screens. */
 export const PRESETS = {
-  high: { film: true, occlusion: true, cascades: 3, lush: 1, pixels: 2.1e6 },
-  medium: { film: true, occlusion: false, cascades: 2, lush: 0.5, pixels: 1.3e6 },
-  low: { film: false, occlusion: false, cascades: 0, lush: 0, pixels: 1.6e6 },
+  high: { film: true, occlusion: true, cascades: 3, lush: 1, anisotropy: 12, pixels: 2.1e6 },
+  medium: { film: true, occlusion: false, cascades: 2, lush: 0.5, anisotropy: 6, pixels: 1.3e6 },
+  low: { film: false, occlusion: false, cascades: 0, lush: 0, anisotropy: 4, pixels: 1.6e6 },
 } as const;
 const QUALITY = 'modulo-quality';
+const known = (q: string | null): q is Quality => q !== null && q in PRESETS;
+/** The window's name survives a reload where storage is switched off, as in some embedded pages. */
+function savedQuality(): Quality | null {
+  let q: string | null = null;
+  try { q = localStorage.getItem(QUALITY); } catch { /* blocked */ }
+  q ??= window.name.startsWith(QUALITY) ? window.name.slice(QUALITY.length + 1) : null;
+  return known(q) ? q : null;
+}
+const asked = () => { const q = new URLSearchParams(location.search).get('quality'); return known(q) ? q : null; };
 /** `?quality=` or the panel. Low skips the film look, grass and close-up plants. */
-export function quality(): Quality {
-  const asked = new URLSearchParams(location.search).get('quality');
-  const known = (q: string | null): q is Quality => q !== null && q in PRESETS;
-  if (known(asked)) return asked;
-  try { const saved = localStorage.getItem(QUALITY); return known(saved) ? saved : 'high'; } catch { return 'high'; }
+export const quality = (): Quality => asked() ?? savedQuality() ?? 'high';
+export function setQuality(q: Quality) {
+  try { localStorage.setItem(QUALITY, q); } catch { window.name = `${QUALITY}=${q}`; }
+  location.reload();
 }
-export function setQuality(q: Quality) { try { localStorage.setItem(QUALITY, q); } catch { /* private mode */ } location.reload(); }
 /** True until someone picks a preset, or a slow machine has been given a lower one. */
-export function canStepDown() {
-  if (new URLSearchParams(location.search).has('quality')) return false;
-  try { return localStorage.getItem(QUALITY) === null; } catch { return false; }
-}
+export const canStepDown = () => !asked() && !savedQuality();

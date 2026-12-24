@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  convertToTexture, packNormalToRGB, float, Fn, fract, interleavedGradientNoise, Loop, max, min, mix, mrt, normalView, output, pass,
+  convertToTexture, packNormalToRGB, float, Fn, fract, If, interleavedGradientNoise, Loop, max, min, mix, mrt, normalView, output, pass,
   renderOutput, sample, screenCoordinate, smoothstep, time, uniform, unpackRGBToNormal, uv, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
@@ -8,6 +8,8 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 
 type N = any;
+/** Full-screen passes have no use for a depth buffer. */
+const flat = { depthBuffer: false } as never;
 
 /** The action-camera look: temporal smoothing, motion blur, bloom, wide lens, grade and sensor noise. */
 export class Post {
@@ -22,13 +24,14 @@ export class Post {
 
   constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, occlusion: boolean) {
     this.scenePass = pass(scene, camera, { samples: 0 });
-    this.scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView), velocity }));
+    this.scenePass.setMRT(occlusion ? mrt({ output, normal: packNormalToRGB(normalView), velocity }) : mrt({ output, velocity }));
     const colour: N = this.scenePass.getTextureNode('output'), depth: N = this.scenePass.getTextureNode('depth');
-    const normals: N = this.scenePass.getTextureNode('normal'), motion: N = this.scenePass.getTextureNode('velocity');
-    this.scenePass.getTexture('normal').type = THREE.UnsignedByteType;
+    const motion: N = this.scenePass.getTextureNode('velocity');
 
     // Ambient occlusion fades out with distance, where haze takes over.
     const shadeOf = (): N => {
+    const normals: N = this.scenePass.getTextureNode('normal');
+    this.scenePass.getTexture('normal').type = THREE.UnsignedByteType;
     const occlusion: N = ao(depth, sample((at: N) => unpackRGBToNormal(normals.sample(at).rgb)), camera);
     occlusion.resolutionScale = 0.5;
     occlusion.radius.value = 0.7;
@@ -38,9 +41,9 @@ export class Post {
     const near: N = this.scenePass.getViewZNode().negate();
     return mix(occlusion.getTextureNode().r, 1, smoothstep(30, 130, near)).mul(0.85).add(0.15);
     };
-    const lit: N = vec4(occlusion ? colour.rgb.mul(shadeOf()) : colour.rgb, 1);
+    const lit: N = occlusion ? convertToTexture(vec4(colour.rgb.mul(shadeOf()), 1), null, null, flat) : colour;
     const smooth: N = traa(lit, depth, motion, camera);
-    const still: N = convertToTexture(smooth);
+    const still: N = smooth.getTextureNode();
 
     // Motion blur along each pixel's own movement. Samples that move differently are skipped,
     // so the sharp cockpit does not smear into the road rushing by behind it.
@@ -52,16 +55,17 @@ export class Post {
       const sum: N = vec4(still.sample(at).rgb, 1).toVar();
       const jitter: N = interleavedGradientNoise(screenCoordinate.xy.add(this.frame.mul(5.588238))).sub(0.5);
       const n = 9;
-      Loop(n, ({ i }: N) => {
+      // Still pixels skip the loop. Inside a branch the detail level has to be given.
+      If(len.greaterThan(0.0004), () => Loop(n, ({ i }: N) => {
         const o: N = v.mul(float(i).add(0.5).add(jitter).div(n).sub(0.5));
         const q: N = at.add(o).clamp(0.001, 0.999);
-        const other: N = motion.sample(q).xy.mul(vec2(0.5, -0.5)).mul(this.shutter).length();
+        const other: N = motion.sample(q).level(0).xy.mul(vec2(0.5, -0.5)).mul(this.shutter).length();
         const w: N = smoothstep(0.25, 0.7, other.div(max(len, 1e-5))).mul(smoothstep(0.0004, 0.0012, len));
-        sum.addAssign(vec4(still.sample(q).rgb, 1).mul(w));
-      });
+        sum.addAssign(vec4(still.sample(q).level(0).rgb, 1).mul(w));
+      }));
       return vec4(sum.rgb.div(sum.a), 1);
     })();
-    const moving: N = convertToTexture(blurred);
+    const moving: N = convertToTexture(blurred, null, null, flat);
     const glow: N = bloom(moving, 0.22, 0.75, 1.1);
     const glowMap: N = glow.getTextureNode();
 

@@ -50,7 +50,7 @@ export class Game {
   private passed = new Map<Vehicle, number>();
   private debug = debugSaved() || new URLSearchParams(location.search).has('perf');
   private overlay = new Overlay(document.getElementById('perf')!, document.getElementById('perf-text')!, document.getElementById('perf-graph') as HTMLCanvasElement);
-  private perf = { frames: 0, time: 0, worst: 0, script: 0, slow: 0, scale: 1, before: 0, hold: 0 };
+  private perf = { frames: 0, time: 0, worst: 0, script: 0, slow: 0, scale: 1, before: 0, from: 1, hold: 0, wait: 30 };
   private test?: PerfTest;
   private plain = false;
   private testCap = 0;
@@ -70,7 +70,12 @@ export class Game {
     document.getElementById('start')!.addEventListener('click', () => this.act('confirm'));
     document.getElementById('again')!.addEventListener('click', () => this.act('confirm'));
     document.getElementById('resume')!.addEventListener('click', () => this.act('pause'));
-    document.addEventListener('visibilitychange', () => { if (document.hidden && this.screen === 'riding') this.act('pause'); });
+    document.addEventListener('visibilitychange', () => { 
+      if (!document.hidden) return;
+      if (this.test) this.endTest();
+      if (this.screen === 'riding') this.act('pause');
+      this.audio.sleep();
+    });
     this.bike.reset(200, laneCentre(1), 40);
     this.refill();
     this.rig.view = 'cinematic';
@@ -79,7 +84,7 @@ export class Game {
   async loadSky(name: Scenario) { const look = await this.sky.load(name); this.post?.grade(look); }
 
   private refill() {
-    for (const m of this.meshes.values()) this.scene.remove(m.group);
+    for (const m of this.meshes.values()) m.dispose();
     this.meshes.clear();
     this.passed.clear();
     this.traffic.populate(this.bike.s);
@@ -93,7 +98,7 @@ export class Game {
       this.audio.start();
       if (this.screen === 'title' || (this.screen === 'crashed' && this.wreck.carded)) this.ride();
       else if (this.screen === 'paused') this.act('pause');
-    } else if (a === 'pause' && (riding || this.screen === 'paused')) { this.screen = riding ? 'paused' : 'riding'; this.ui.show(this.screen); }
+    } else if (a === 'pause' && (riding || this.screen === 'paused')) { if (!riding) this.audio.start(); this.screen = riding ? 'paused' : 'riding'; this.still = 0; this.ui.show(this.screen); }
     else if (a === 'camera' && riding) { this.rig.view = VIEWS[(VIEWS.indexOf(this.rig.view) + 1) % VIEWS.length]; this.ui.toast(`${this.rig.view} camera`); }
     else if (a === 'gearbox' && riding) { this.bike.auto = !this.bike.auto; this.ui.toast(this.bike.auto ? 'Automatic gears' : 'Manual gears: Shift up, X down'); }
     else if (a === 'units') this.ui.toggleUnits();
@@ -112,13 +117,16 @@ export class Game {
   /** Most frames per second to draw; 0 for no limit. */
   get limit() { return this.test ? this.testCap : tuning.fpsLimit; }
 
+  /** Paused long enough for the picture to have settled. */
+  get idle() { return this.screen === 'paused' && ++this.still > 20; }
+  private still = 0;
+
   private startTest() {
     this.screen = 'testing';
     this.ui.show('testing');
     this.rig.view = 'rider';
     this.bike.reset(300, (laneCentre(1) + laneCentre(2)) / 2, PerfTest.speed);
-    this.refill();
-    this.sky.stale = true;
+    this.jump();
     this.test = new PerfTest(this.renderer, {
       cap: (fps) => { this.testCap = fps; },
       scale: (x) => { this.perf.scale = x; this.resize(); },
@@ -145,14 +153,20 @@ export class Game {
       `Ridden at ${Math.round(speed * 3.6)} km/h, ${this.quality} preset, ${width} × ${height} pixels, screen ${innerWidth} × ${innerHeight} at ${devicePixelRatio}x, ${this.backend}`);
   }
 
+  /** After the bike has been put somewhere else: new traffic, and all the road at once. */
+  private jump() {
+    this.refill();
+    this.scenery.update(this.bike.s, this.origin, true);
+    this.sky.stale = true;
+  }
+
   ride() {
     const s = this.screen === 'title' ? 60 : this.bike.s + 40;
     if (this.screen === 'title' || this.rig.view === 'cinematic') this.rig.view = 'rider';
     this.bike.reset(s, laneCentre(2), 24);
-    this.refill();
+    this.jump();
     this.stats = { impact: 0, top: 0, start: s, close: 0 };
     this.model.root.rotation.set(0, 0, 0);
-    this.sky.stale = true;
     this.screen = 'riding';
     this.ui.show('riding');
   }
@@ -307,21 +321,21 @@ export class Game {
       this.overlay.lines([`${fps.toFixed(0)} fps, slowest frame ${p.worst.toFixed(0)} ms`, `script ${p.script.toFixed(1)} ms`, `${width} × ${height} (${(p.scale * 100).toFixed(0)}%)`, `${drawCalls} draws, ${(triangles / 1e6).toFixed(1)}M triangles`, `${this.backend}, ${this.quality}`]);
     }
     p.frames = p.time = p.worst = 0;
-    if (!this.test && !long) this.adapt(fps);
+    if (!this.test && !long && this.screen !== 'paused') this.adapt(fps);
   }
   private adapt(fps: number) {
     const p = this.perf, min = 0.55, goal = Math.min(60, tuning.fpsLimit || 60);
     if (p.hold > 0) { p.hold--; return; }
     // Fewer pixels did not help, so something else is the limit (Low Power Mode locks Safari to 30): keep it sharp.
     if (p.before && fps < p.before * 1.08) {
-      p.before = 0; p.scale = 1; p.hold = 30; this.resize();
+      p.before = 0; p.scale = p.from; p.hold = p.wait; p.wait *= 2; this.resize(); // ask less and less often
       if (this.screen === 'title' && fps < goal * 0.66 && Math.abs(fps - 30) > 1.5 && canStepDown()) this.stepDown();
       return;
     }
     p.before = 0;
     // Well below the goal, drop straight to the resolution that should fit; climb back slowly.
     p.slow = fps > goal * 0.96 ? p.slow + 1 : 0;
-    if (fps < goal * 0.87 && p.scale > min) { p.before = fps; p.scale = Math.max(min, p.scale * Math.max(0.7, Math.sqrt(fps / goal))); this.resize(); }
+    if (fps < goal * 0.87 && p.scale > min) { p.before = fps; p.from = p.scale; p.scale = Math.max(min, p.scale * Math.max(0.7, Math.sqrt(fps / goal))); this.resize(); }
     else if (p.slow >= 6 && p.scale < 1) { p.scale = Math.min(1, p.scale + 0.08); p.slow = 0; this.resize(); }
     else if (this.screen === 'title' && fps < goal * 0.66 && p.scale <= min && canStepDown()) this.stepDown();
   }

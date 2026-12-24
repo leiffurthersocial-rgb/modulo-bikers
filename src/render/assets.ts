@@ -5,12 +5,12 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const SURFACES = ['asphalt', 'grass', 'dirt', 'shoulder', 'concrete', 'galvanised'] as const;
 const PLANTS = ['searsia_burchellii', 'searsia_lucida', 'wild_rooibos_bush'] as const;
-export interface Surface { color: THREE.Texture; normal: THREE.Texture; /** occlusion, roughness, height */ orh: THREE.Texture }
-export interface Plant { color: THREE.Texture; normal: THREE.Texture; parts: Map<string, THREE.BufferGeometry> }
+export interface Surface { color: THREE.Texture; normal: THREE.Texture; /** occlusion, roughness, height */ orh?: THREE.Texture }
+export interface Plant { color: THREE.Texture; parts: Map<string, THREE.BufferGeometry> }
 export type Assets = Awaited<ReturnType<typeof loadAssets>>;
 
 /** Loads the scanned materials and plants listed in CREDITS.md. */
-export async function loadAssets(renderer: THREE.WebGPURenderer, onProgress: (share: number) => void) {
+export async function loadAssets(renderer: THREE.WebGPURenderer, anisotropy: number, onProgress: (share: number) => void) {
   const ktx = new KTX2Loader().setTranscoderPath('basis/');
   ktx.detectSupport(renderer as unknown as THREE.WebGPURenderer);
   const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -18,19 +18,19 @@ export async function loadAssets(renderer: THREE.WebGPURenderer, onProgress: (sh
   const count = <T>(p: Promise<T>) => { all++; return p.then((v) => { onProgress(++done / all); return v; }); };
   const tex = (name: string, clamp = false) => count(ktx.loadAsync(`assets/${name}.ktx2`).then((t) => {
     t.wrapS = t.wrapT = clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
-    t.anisotropy = 12;
+    t.anisotropy = anisotropy;
     return t as THREE.Texture;
   }));
   const surface = async (n: string): Promise<Surface> => {
-    const [color, normal, orh] = await Promise.all([tex(`${n}_color`), tex(`${n}_normal`), tex(`${n}_orh`)]);
+    const [color, normal, orh] = await Promise.all([tex(`${n}_color`), tex(`${n}_normal`), n === 'shoulder' ? undefined : tex(`${n}_orh`)]);
     return { color, normal, orh };
   };
   const plant = async (n: string): Promise<Plant> => {
-    const [color, normal, file] = await Promise.all([tex(`${n}_color`), tex(`${n}_normal`), count(gltf.loadAsync(`assets/${n}.glb`))]);
+    const [color, file] = await Promise.all([tex(`${n}_color`), count(gltf.loadAsync(`assets/${n}.glb`))]);
     const parts = new Map<string, THREE.BufferGeometry>();
     file.scene.updateMatrixWorld(true);
     file.scene.traverse((o) => { if (o instanceof THREE.Mesh) parts.set(o.name, unpack(o)); });
-    return { color, normal, parts };
+    return { color, parts };
   };
   const [surfaces, plants, macro, grassCard] = await Promise.all([
     Promise.all(SURFACES.map(surface)), Promise.all(PLANTS.map(plant)), tex('asphalt_macro_color'), tex('grass_card', true),
