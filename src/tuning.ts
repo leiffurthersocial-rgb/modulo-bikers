@@ -31,6 +31,7 @@ export const defaults = {
   trafficSpeed: 1,
   slowmo: 0.16,
   // Display
+  volume: 0.8,
   fpsLimit: 0, // 0 = as fast as the screen
 };
 export type Tuning = typeof defaults;

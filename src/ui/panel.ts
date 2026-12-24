@@ -19,6 +19,7 @@ export function createPanel(on: { sky: (s: Scenario) => void; traffic: () => voi
     .onFinishChange(({ property }: { property: string }) => { if (property === 'traffic') on.traffic(); });
   gui.add({ sky: 'lowsun' as Scenario }, 'sky', Object.fromEntries(Object.entries(SCENARIOS).map(([k, v]) => [v.label, k]))).name('Light').onChange(on.sky);
   gui.add({ q: quality() }, 'q', { High: 'high', Medium: 'medium', Low: 'low' }).name('Graphics (reloads)').onChange((q: Quality) => setQuality(q));
+  gui.add(tuning, 'volume', 0, 1, 0.05).name('Volume');
   gui.add(tuning, 'fpsLimit', { 'As fast as the screen': 0, '60': 60, '30': 30 }).name('Frame rate limit');
   gui.add({ copy: async () => {
     const changed = Object.fromEntries(Object.entries(tuning).filter(([k, v]) => v !== defaults[k as keyof typeof defaults]));

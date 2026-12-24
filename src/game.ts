@@ -82,6 +82,7 @@ export class Game {
     this.refill();
     this.rig.view = 'cinematic';
     this.ui.show('title');
+    void this.audio.preload();
   }
   async loadSky(name: Scenario) { const look = await this.sky.load(name); this.post?.grade(look); }
 
@@ -266,7 +267,7 @@ export class Game {
     const ahead = this.road.at(b.s + 45), o = this.origin;
     this.camera.updateMatrixWorld();
     this.sky.follow(ahead.x - o.x, ahead.y - o.y, ahead.z - o.z, this.camera);
-    this.audio.update(b, this.screen === 'riding' || (this.screen === 'crashed' && !this.wreck.carded));
+    this.audio.update(dt, b, this.screen === 'riding' || (this.screen === 'crashed' && !this.wreck.carded), this.screen === 'crashed', this.rig.view === 'rider', this.traffic);
     this.ui.hud(b.v, b.gear, this.screen === 'riding' && view !== 'rider');
     this.measure(gap);
     this.lastFrame = this.screen === 'paused' ? 0 : dt;
