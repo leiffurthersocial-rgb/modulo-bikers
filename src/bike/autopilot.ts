@@ -24,7 +24,13 @@ export class Autopilot {
       if (best !== this.lane) { this.lane = best; this.timer = 1.6; }
     }
     const ahead = Math.min(gap(this.lane), Math.abs(bike.t - laneCentre(this.lane)) > 1.2 ? gap(clamp(Math.floor((bike.t - 2.4) / 3.66), 0, 3)) : 999);
-    const wanted = Math.min(this.cruise, 24 + Math.max(0, ahead - 14) * 0.55);
+    // Settle in behind whatever is closest in the way, at its speed, about 12 m back.
+    let lead = 24;
+    for (const v of traffic.ours) {
+      const d = v.s - bike.s - v.kind.length / 2;
+      if (d > -4 && d <= ahead + 0.5 && Math.min(Math.abs(v.t - bike.t), Math.abs(v.t - laneCentre(this.lane))) < 2.3) lead = Math.min(lead, v.v);
+    }
+    const wanted = clamp(lead + (ahead - 14) * 0.5, 0, this.cruise);
     const error = laneCentre(this.lane) - bike.t;
     const aim = clamp((error * 0.55) / Math.max(bike.v, 12), -0.09, 0.09);
     return {
