@@ -3,9 +3,10 @@
 A photoreal, first-person motorcycle game for the browser. Three.js (WebGPU, with a WebGL2 fallback),
 Rapier physics, TypeScript, Vite.
 
-**Status: playable clay version.** Matte shapes and no textures, for testing how it rides. The sound is
-synthesised as a placeholder. See [PLAN.md](PLAN.md) for what comes next and [CREDITS.md](CREDITS.md)
-for asset licenses.
+**Status: playable, first realistic stretch.** The road, sky, light and plants use scanned materials and an
+action-camera look. The bike, rider and vehicles are still simple built shapes, the sound is a placeholder
+synthesiser, and crashes end in a plain "Crashed" card. Graphics presets (High, Medium, Low) are in the
+`T` panel; `F3` shows the frame rate. `?quality=` and `?sky=dusk` override them.
 
 ## Controls
 

@@ -84,6 +84,7 @@ traffic can be tested before the look is finished. It contains playable first ve
 
 - [x] 1. Research, plan, scaffold, empty scene on both backends *(Vercel link still needed)*
 - [x] Clay version: endless road, bike, cockpit, traffic, crash screen, tuning panel
+- [ ] Realistic road, sky, light, plants and camera look: built, waiting for review (look and real frame rate)
 - [ ] 2. Asset pipeline *(built; plants still need their alpha maps)* and one photoreal static stretch. **Stop for review.**
 - [ ] 3. Endless streaming, roadside dressing, instancing, LODs
 - [ ] 4. Bike physics, cockpit, live dash, camera feel, GoPro post stack
