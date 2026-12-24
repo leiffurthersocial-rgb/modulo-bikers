@@ -9,8 +9,8 @@ const HEADLINE: Record<CrashKind, string> = {
 export interface Stats { impact: number; top: number; distance: number; close: number }
 
 export class UI {
-  mph = true;
-  constructor() { try { this.mph = localStorage.getItem('modulo-units') !== 'kmh'; } catch { /* private mode */ } }
+  mph = false;
+  constructor() { try { this.mph = localStorage.getItem('modulo-units') === 'mph'; } catch { /* private mode */ } }
   toggleUnits() { this.mph = !this.mph; try { localStorage.setItem('modulo-units', this.mph ? 'mph' : 'kmh'); } catch { /* private mode */ } }
   show(screen: Screen) { document.body.dataset.screen = screen; }
   speed(v: number) { return `${Math.round(v * (this.mph ? 2.23694 : 3.6))} ${this.mph ? 'mph' : 'km/h'}`; }

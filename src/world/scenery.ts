@@ -125,7 +125,7 @@ export class Scenery {
       g.fillStyle = '#1c5a41'; g.beginPath(); g.roundRect(7, 7, 626, 256, 22); g.fill();
       g.fillStyle = '#e8ebe4'; g.textAlign = 'center';
       g.font = '600 78px Helvetica, Arial, sans-serif'; g.fillText(name, 320, 112, 580);
-      g.font = '600 60px Helvetica, Arial, sans-serif'; g.fillText(i ? 'EXIT  1/2 MILE' : '↓          ↓', 320, 212, 580);
+      g.font = '600 60px Helvetica, Arial, sans-serif'; g.fillText(i ? 'EXIT  800 m' : '↓          ↓', 320, 212, 580);
       const map = new THREE.CanvasTexture(c);
       map.colorSpace = THREE.SRGBColorSpace;
       map.anisotropy = 8;

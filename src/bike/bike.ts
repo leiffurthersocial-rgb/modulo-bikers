@@ -49,7 +49,7 @@ export class Bike {
     this.justShifted = 0;
     this.throttle = approach(this.throttle, c.throttle, dt * (c.throttle > this.throttle ? 5 : 9));
     this.brake = approach(this.brake, c.brake, dt * (c.brake > this.brake ? 5 : 10));
-    this.steer = approach(this.steer, c.steer, dt * (Math.abs(c.steer) > Math.abs(this.steer) ? 5 : 8));
+    this.steer = approach(this.steer, c.steer, dt * tuning.steerSpeed * (Math.abs(c.steer) > Math.abs(this.steer) || c.steer * this.steer < 0 ? 5 : 8));
     const frame = road.at(this.s);
     this.offroad = Math.abs(this.t) > ROAD_END ? 1 : 0;
     const grip = this.offroad ? 0.65 : tuning.grip;
@@ -151,11 +151,14 @@ export class Bike {
     const max = tuning.maxLean * DEG * lerp(0.45, 1, smoothstep(3, 18, this.v)) * lerp(1, 0.84, smoothstep(45, 85, this.v));
     const speed = Math.max(this.v, 9);
     const bend = Math.atan((this.v * speed * k) / (G * tuning.steerGain)) * tuning.curveAssist;
-    const align = clamp(Math.atan((-this.psi * 2.6 * speed) / G), -0.6, 0.6) * free * tuning.straighten * smoothstep(1, 6, this.v);
-    const target = clamp(this.steer * max + bend + align, -58 * DEG, 58 * DEG);
+    const align = clamp(Math.atan((-this.psi * 2.6 * speed) / G), -0.85, 0.85) * free * tuning.straighten * smoothstep(1, 6, this.v);
+    // Holding the key drifts across the lanes at a steady rate instead of turning the bike sideways.
+    const widest = Math.min(0.5, tuning.sideSpeed / speed);
+    const room = 1 - smoothstep(0.55, 1.05, (this.psi * Math.sign(this.steer)) / widest);
+    const target = clamp(this.steer * max * room + bend + align, -58 * DEG, 58 * DEG);
     const w = tuning.leanSpeed * lerp(1, 0.72, smoothstep(30, 85, this.v)); // wheels act as gyroscopes
     this.leanRate += (w * w * (target - this.lean) - 1.7 * w * this.leanRate) * dt;
-    this.leanRate = clamp(this.leanRate, -3.2, 3.2);
+    this.leanRate = clamp(this.leanRate, -7, 7);
     this.lean += this.leanRate * dt;
   }
 
@@ -179,7 +182,7 @@ export class Bike {
     const outer = side === 'open' ? 70 : RAIL - 0.45;
     const into = this.t < inner ? -Math.sin(this.psi) * this.v : this.t > outer ? Math.sin(this.psi) * this.v : null;
     if (into === null) return;
-    if (into > 3.2 && this.v > 8) { this.crash = this.t < inner || side === 'wall' ? 'barrier' : 'guardrail'; return; }
+    if (into > 4.5 && this.v > 8) { this.crash = this.t < inner || side === 'wall' ? 'barrier' : 'guardrail'; return; }
     // Shallow contact: bounce off, lose speed, throw sparks.
     const sign = this.t < inner ? 1 : -1;
     this.t = this.t < inner ? inner : outer;

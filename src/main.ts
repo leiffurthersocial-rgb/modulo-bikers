@@ -1,5 +1,6 @@
 import { Game } from './game';
 import { createRenderer } from './render/renderer';
+import { tuning } from './tuning';
 import { SCENARIOS, type Scenario } from './render/sky';
 
 async function start() {
@@ -10,7 +11,7 @@ async function start() {
   addEventListener('resize', () => game.resize());
   game.resize();
   game.warm();
-  if (new URLSearchParams(location.search).has('test')) Object.assign(window, { game });
+  if (new URLSearchParams(location.search).has('test')) Object.assign(window, { game, tuning });
   let last = performance.now();
   let frames = 0;
   renderer.setAnimationLoop((now: number) => {
