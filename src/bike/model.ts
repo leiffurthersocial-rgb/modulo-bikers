@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { approach, clamp, damp, DEG } from '../core/math';
+import { approach, clamp, damp, DEG, smoothstep } from '../core/math';
 import type { Assets } from '../render/assets';
 import { LAYER } from '../render/layers';
 import { modelMaterial, pull } from '../render/model';
@@ -20,6 +20,8 @@ export class BikeModel {
   private solid: THREE.Material;
   private tail = new THREE.MeshStandardMaterial({ color: 0x7a0a08, roughness: 0.25, emissive: 0xff1a0c });
   private squeeze = { brake: pull(), clutch: pull(), throttle: pull(), still: pull() };
+  private body = { lean: pull(), tuck: pull() };
+  private outside = false;
   private disengage = 0;
   private canvas = document.createElement('canvas');
   private texture: THREE.CanvasTexture;
@@ -58,9 +60,10 @@ export class BikeModel {
     this.hand = joint('gloveR', this.bars, 'bars');
     place('gloveR', this.hand, modelMaterial(leather, { pull: this.squeeze.brake, skin: glove }));
     place('gloveL', this.bars, modelMaterial(leather, { pull: this.squeeze.clutch, skin: glove }), 'bars');
-    place('armR', this.bars, modelMaterial(leather, { pull: this.squeeze.throttle }), 'bars');
-    place('armL', this.bars, modelMaterial(leather, { pull: this.squeeze.still }), 'bars');
-    this.rider = place('rider');
+    const sway = (name: string) => { const m = bike.parts.get(name)!; return { ...this.body, from: { scale: m.scale.clone(), position: m.position.clone() } }; };
+    place('armR', this.bars, modelMaterial(leather, { pull: this.squeeze.throttle, sway: sway('armR') }), 'bars');
+    place('armL', this.bars, modelMaterial(leather, { pull: this.squeeze.still, sway: sway('armL') }), 'bars');
+    this.rider = place('rider', this.chassis, modelMaterial(leather, { sway: sway('rider') }));
     place('lowbike').layers.set(LAYER.far);
     this.lowRider = place('lowrider');
     this.lowRider.layers.set(LAYER.far);
@@ -83,7 +86,7 @@ export class BikeModel {
 
   /** The head and body would block a first-person camera, but their shadow stays. */
   setFirstPerson(on: boolean) {
-    this.rider.visible = !on;
+    this.rider.visible = this.outside = !on;
     for (const w of this.wheels) w.visible = !on; // out of sight below the fairing
     if (on) this.lowRider.layers.enable(LAYER.hidden); else this.lowRider.layers.disable(LAYER.hidden);
   }
@@ -100,6 +103,8 @@ export class BikeModel {
     this.squeeze.brake.value = grip; this.squeeze.clutch.value = this.disengage; this.squeeze.throttle.value = bike.throttle;
     this.turn(this.hand, bike.throttle * 11 * DEG); // same angle as THROTTLE in bike.py
     this.turn(this.brake, grip * 0.2); this.turn(this.clutch, this.disengage * -0.2);
+    const lean = this.outside ? clamp(bike.show * 1.5, -1, 1) : 0, tuck = this.outside ? smoothstep(38, 62, bike.v) * (1 - bike.brake) : 0;
+    this.body.lean.value = damp(this.body.lean.value, lean, 5, dt); this.body.tuck.value = damp(this.body.tuck.value, tuck, 3, dt);
     this.tail.emissiveIntensity = bike.brake > 0.05 ? 14 : 1.6;
     // Pivot about whichever wheel is still on the ground.
     const pivot = bike.pitch > 0 ? 0.7 : -0.735;

@@ -10,7 +10,7 @@ const LEATHER = 2, CARBON = 3, FLAKE = 6;
  * vertices, and the detail kind picks what the surface looks like up close. `close` adds that fine detail and is
  * only worth its cost for things right in front of the camera.
  */
-export function modelMaterial(grain: THREE.Texture | null, options: { pull?: N; doubleSided?: boolean; skin?: { color: THREE.Texture; normal: THREE.Texture } } = {}) {
+export function modelMaterial(grain: THREE.Texture | null, options: { pull?: N; doubleSided?: boolean; skin?: { color: THREE.Texture; normal: THREE.Texture }; sway?: Sway } = {}) {
   const m = new THREE.MeshPhysicalNodeMaterial({ side: options.doubleSided ? THREE.DoubleSide : THREE.FrontSide });
   const col: N = attribute('color', 'vec4'), fin: N = attribute('_finish', 'vec4');
   const shade: N = col.a, kind: N = fin.w.mul(16).round();
@@ -43,10 +43,20 @@ export function modelMaterial(grain: THREE.Texture | null, options: { pull?: N; 
   m.clearcoatNode = fin.z.mul(shade);
   m.clearcoatRoughnessNode = float(0.05);
   m.aoNode = shade.mul(shade);
-  if (options.pull) m.positionNode = positionLocal.add((attribute('_squeeze', 'vec3') as N).mul(options.pull).div((modelScale as N).x)); // positions are stored scaled
+  let at: N = positionLocal;
+  if (options.pull) at = at.add((attribute('_squeeze', 'vec3') as N).mul(options.pull).div((modelScale as N).x)); // positions are stored scaled
+  if (options.sway) {
+    const { lean, tuck, from } = options.sway, p: N = (positionLocal as N).mul(from.scale.x).add(vec3(from.position.x, from.position.y, from.position.z));
+    // Nothing below the hips or near the hands; all of the head and shoulders.
+    const w: N = smoothstep(0.98, 1.32, p.y).mul(max(smoothstep(-0.25, 0.1, p.z), smoothstep(1.25, 1.4, p.y)));
+    at = at.add(vec3(lean.mul(0.2), abs(lean).mul(-0.05).sub(tuck.mul(0.13)), tuck.mul(-0.1)).mul(w).div(from.scale.x));
+  }
+  if (options.pull || options.sway) m.positionNode = at;
   return m;
 }
 export const pull = () => uniform(0);
+/** Moves the rider's upper body: sideways into a bend, and down behind the screen. `from` is the mesh it is for, in bike space. */
+export interface Sway { lean: N; tuck: N; from: { scale: THREE.Vector3; position: THREE.Vector3 } }
 
 export interface Model { parts: Map<string, THREE.Mesh>; extras: Map<string, Record<string, unknown>> }
 /** Takes a loaded file apart into named meshes, still in the compressed number formats the GPU reads directly. */
