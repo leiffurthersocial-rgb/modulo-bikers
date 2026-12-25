@@ -16,13 +16,13 @@ interface Row { name: string; fps: number; low: number; late: number; script: nu
 
 const FULL: Phase = { name: 'Full picture', settle: 2.5, on: (k) => k.scale(1), off: () => {} };
 const PHASES: Phase[] = [
-  { name: 'Limited to 60', settle: 0.8, on: (k) => k.cap(60), off: (k) => k.cap(0) },
-  { name: 'Limited to 30', settle: 0.8, on: (k) => k.cap(30), off: (k) => k.cap(0) },
-  { name: 'Half resolution', settle: 1, on: (k) => k.scale(0.5), off: (k) => k.scale(1) },
-  { name: 'Shadows frozen', settle: 0.8, on: (k) => k.freezeShadows(true), off: (k) => k.freezeShadows(false) },
-  { name: 'No plants', settle: 0.8, on: (k) => k.hidePlants(true), off: (k) => k.hidePlants(false) },
+  { name: 'Limited to 60', settle: 1.6, on: (k) => k.cap(60), off: (k) => k.cap(0) },
+  { name: 'Limited to 30', settle: 1.6, on: (k) => k.cap(30), off: (k) => k.cap(0) },
+  { name: 'Half resolution', settle: 1.6, on: (k) => k.scale(0.5), off: (k) => k.scale(1) },
+  { name: 'Shadows frozen', settle: 1.6, on: (k) => k.freezeShadows(true), off: (k) => k.freezeShadows(false) },
+  { name: 'No plants', settle: 1.6, on: (k) => k.hidePlants(true), off: (k) => k.hidePlants(false) },
   // Slower than the first time? Then the device has warmed up, and the steps in between are off by about as much.
-  { name: 'Full picture again', settle: 0.8, on: () => {}, off: () => {} },
+  { name: 'Full picture again', settle: 1.6, on: () => {}, off: () => {} },
 ];
 
 const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
