@@ -4,9 +4,8 @@ A photoreal, first-person motorcycle game for the browser. Three.js (WebGPU, wit
 Rapier physics, TypeScript, Vite.
 
 **Status: playable, first realistic stretch.** The road, sky, light and plants use scanned materials and an
-action-camera look, and the bike, cockpit and rider are detailed original models. The vehicles are still simple
-built shapes, the sound is a placeholder
-synthesiser, and crashes end in a plain "Crashed" card. Graphics presets (High, Medium, Low) are in the
+action-camera look, and the bike, cockpit, rider and traffic are detailed original models. The sound is modelled
+in code until recorded loops replace it, and crashes end in a plain "Crashed" card. Graphics presets (High, Medium, Low) are in the
 Settings panel (`T`). Debug mode (`F3` or the title screen) shows live numbers, and the performance test there
 finds what is slowest. `?quality=` and `?sky=dusk` override them.
 
@@ -50,15 +49,25 @@ frame rate.
 
 ## Models
 
-The Modulo RR and its rider are built by code in `tools/models/`, with Blender as a Python module
+The Modulo RR, its rider and the traffic are built by code in `tools/models/`, with Blender as a Python module
 (Python 3.13, `pip install -r tools/models/requirements.txt`). Rebuild from the repository root:
 
 ```bash
 python tools/models/bike.py && node tools/models.mjs bike
 ```
 
+```bash
+python tools/models/vehicles.py && node tools/models.mjs vehicles
+```
+
 Give `bike.py` a folder to also get preview renders. `--gloves` repaints the glove textures, which
 `npm run assets -- glove` then compresses.
+
+## Sound
+
+`python tools/sound.py` renders every sound into `public/assets/sound.bin` (raw 16-bit samples, listed in
+`sound.json`). It is a stand-in: engine loops recorded at a few steady revs can take the same places.
+`node tools/listen.mjs out.f32` records what a scripted ride sounds like.
 
 ## Deploy
 

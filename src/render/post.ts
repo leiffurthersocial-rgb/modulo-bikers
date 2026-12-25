@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  convertToTexture, packNormalToRGB, float, Fn, fract, If, interleavedGradientNoise, Loop, max, min, mix, mrt, normalView, output, pass,
+  convertToTexture, packNormalToRGB, float, Fn, fract, If, interleavedGradientNoise, Loop, max, min, mix, mrt, normalView, output, pass, projectionDepth,
   renderOutput, sample, screenCoordinate, smoothstep, time, uniform, unpackRGBToNormal, uv, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
@@ -43,6 +43,10 @@ export class Post {
     };
     const lit: N = occlusion ? convertToTexture(vec4(colour.rgb.mul(shadeOf()), 1), null, null, flat) : colour;
     const smooth: N = traa(lit, depth, motion, camera);
+    // The library assumes a world that stands still, so it threw away the smoothing of everything travelling with
+    // the camera: the cockpit and the cars nearby. Private field, checked against three r188: look again when upgrading.
+    const before: N = smooth._reprojection;
+    before.getPreviousDepth = (at: N, range: N): N => projectionDepth(before.previousDepthNode.sample(at).r, range.x, range.y);
     const still: N = smooth.getTextureNode();
 
     // Motion blur along each pixel's own movement. Samples that move differently are skipped,

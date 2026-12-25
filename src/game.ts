@@ -11,7 +11,7 @@ import { LAYER } from './render/layers';
 import type { Assets } from './render/assets';
 import { Post } from './render/post';
 import { Sky, type Scenario } from './render/sky';
-import { VehicleMesh } from './traffic/models';
+import { useVehicleModels, VehicleMesh } from './traffic/models';
 import { Traffic, type Vehicle } from './traffic/traffic';
 import { canStepDown, PRESETS, type Quality, setQuality, tuning } from './tuning';
 import { createPanel } from './ui/panel';
@@ -58,6 +58,7 @@ export class Game {
 
   constructor(private renderer: THREE.WebGPURenderer, private backend: string, assets: Assets, private quality: Quality) {
     const spend = PRESETS[quality];
+    useVehicleModels(assets.vehicles);
     this.model = new BikeModel(assets);
     this.camera.layers.enable(LAYER.near);
     this.sky = new Sky(this.scene, renderer, spend.cascades);
@@ -129,9 +130,8 @@ export class Game {
     this.screen = 'testing';
     this.ui.show('testing');
     this.rig.view = 'rider';
-    this.bike.reset(300, (laneCentre(1) + laneCentre(2)) / 2, PerfTest.speed);
-    this.jump();
     this.test = new PerfTest(this.renderer, {
+      rewind: () => { this.traffic.reseed(1); this.bike.reset(300, (laneCentre(1) + laneCentre(2)) / 2, PerfTest.speed); this.jump(); },
       cap: (fps) => { this.testCap = fps; },
       scale: (x) => { this.perf.scale = x; this.resize(); },
       freezeShadows: (on) => { this.sky.frozen = on; this.sky.stale = true; },

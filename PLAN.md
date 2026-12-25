@@ -62,8 +62,8 @@ Policy: CC0 first; CC-BY only where CC0 has nothing good enough. Every file gets
 | Asphalt, concrete, gravel, dry grass | Poly Haven, ambientCG | CC0 | chosen by eye once downloads work |
 | Road damage, paint, metal, plastic, rubber | ambientCG | CC0 | same |
 | Rocks, shrubs, trees, barriers | Poly Haven models | CC0 | same |
-| Traffic vehicles | Sketchfab | CC0 / CC-BY | **not found yet**, see risks |
-| Engine, wind, impact audio | Freesound | CC0 | **not found yet**, see risks |
+| Traffic vehicles | Sketchfab | CC0 / CC-BY | built in code instead, see milestones |
+| Engine, wind, impact audio | Freesound | CC0 | needs network access; modelled in `tools/sound.py` until then |
 
 The motorcycle, cockpit, gantries, guardrails and signs are modelled in-project, so they are original
 and carry no branding.
@@ -86,12 +86,12 @@ traffic can be tested before the look is finished. It contains playable first ve
 - [x] Clay version: endless road, bike, cockpit, traffic, crash screen, tuning panel
 - [ ] Realistic road, sky, light, plants and camera look: built, waiting for review (look and real frame rate)
 - [x] Realistic bike, cockpit, gloves and rider, built by `tools/models/bike.py`
-- [ ] Realistic traffic vehicles, built the same way
+- [x] Realistic traffic vehicles, built by `tools/models/vehicles.py`
 - [ ] 2. Asset pipeline *(built; plants still need their alpha maps)* and one photoreal static stretch. **Stop for review.**
 - [ ] 3. Endless streaming, roadside dressing, instancing, LODs
 - [ ] 4. Bike physics, cockpit, live dash, camera feel, GoPro post stack
 - [ ] 5. Traffic
-- [ ] 6. Audio
+- [ ] 6. Audio: engine, wind, traffic, horns and crashes play from modelled loops; recordings to follow
 - [ ] 7. Crashes
 - [ ] 8. Menus, settings, presets, performance, credits
 
@@ -104,9 +104,6 @@ is soft. Lighting is a scenario (`src/render/sky.ts`), so a harsh low sun and ot
 
 ## 6. Risks
 
-- **Cars are the hardest asset.** Realistic, unbranded, freely licensed vehicles are rare, and Sketchfab
-  downloads need an account token. The CC0 packs I found look like toys. Fallback: model a few generic
-  bodies in-project and rely on paint, glass, lights and motion blur.
 - **Performance cannot be measured in the cloud sandbox**, which has no GPU. Frame rate needs testing on
   real hardware, using the in-game overlay.
 - **WebGL2 fallback** may not run every effect. Presets will drop what it cannot do.

@@ -201,7 +201,13 @@ function reduce(prim, budget, isLeaf) {
     const left = pieces(position, index).map((g) => [rnd(), g]).sort((a, b) => a[0] - b[0]).map(([, g]) => g);
     const kept = [];
     let count = 0;
-    for (const g of left) { if (count >= budget) break; kept.push(g); count += g.length / 3; }
+    for (let g of left) {
+      if (count >= budget) break;
+      // Some scans have most of their leaves in one connected piece.
+      if (g.length / 3 > budget / 3) g = [...MeshoptSimplifier.simplifySloppy(Uint32Array.from(g), position, 3, null, Math.floor(budget / 3) * 3, 1)[0]];
+      if (!g.length) continue;
+      kept.push(g); count += g.length / 3;
+    }
     const grow = Math.min(5, Math.sqrt(left.length / kept.length));
     const done = new Set();
     for (const g of kept) {
@@ -273,7 +279,6 @@ async function buildPlants() {
     console.log(`  ${plant.id}.glb ${kb(glb.length)}`);
     const map = (kind) => join(SRC, plant.id, 'textures', `${plant.id}_${kind}_1k.jpg`);
     await ktx2(await cutout(map('diff'), await alphaMap(plant.id)), `${plant.id}_color`, 'color');
-    await ktx2(await sharp(map('nor_gl')).resize(512).png().toBuffer(), `${plant.id}_normal`, 'normal');
   }
 }
 

@@ -3,6 +3,8 @@ import type * as THREE from 'three/webgpu';
 /** One frame: time since the last one, and script time spent on it. All in milliseconds. */
 export interface Sample { gap: number; script: number }
 export interface Knobs {
+  /** Back to the start of the stretch, with the same traffic, so every step rides through the same picture. */
+  rewind: () => void;
   /** Frame rate limit; 0 lifts it. */
   cap: (fps: number) => void;
   scale: (share: number) => void;
@@ -19,6 +21,8 @@ const PHASES: Phase[] = [
   { name: 'Half resolution', settle: 1, on: (k) => k.scale(0.5), off: (k) => k.scale(1) },
   { name: 'Shadows frozen', settle: 0.8, on: (k) => k.freezeShadows(true), off: (k) => k.freezeShadows(false) },
   { name: 'No plants', settle: 0.8, on: (k) => k.hidePlants(true), off: (k) => k.hidePlants(false) },
+  // Slower than the first time? Then the device has warmed up, and the steps in between are off by about as much.
+  { name: 'Full picture again', settle: 0.8, on: () => {}, off: () => {} },
 ];
 
 const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
@@ -45,6 +49,7 @@ export class PerfTest {
   constructor(renderer: THREE.WebGPURenderer, private knobs: Knobs) {
     this.phases = [FULL, ...PHASES];
     this.queue = (renderer.backend as { device?: { queue?: PerfTest['queue'] } }).device?.queue;
+    knobs.rewind();
     this.phases[0].on(knobs);
   }
   get label() { return `Test ${this.at + 1} of ${this.phases.length}: ${this.phases[this.at].name}`; }
@@ -74,6 +79,7 @@ export class PerfTest {
     phase.off(this.knobs);
     this.clock = 0; this.measured = -1; this.recent = []; this.gaps = []; this.scripts = []; this.gpu = [];
     if (++this.at === this.phases.length) { this.at--; return true; }
+    this.knobs.rewind();
     this.phases[this.at].on(this.knobs);
     return false;
   }
@@ -81,12 +87,13 @@ export class PerfTest {
   stop() { for (const p of this.phases) p.off(this.knobs); this.knobs.scale(1); }
 
   verdict() {
-    const [full, ...others] = this.rows, rest = others.filter((r) => !r.name.startsWith('Limited'));
-    if (full.fps > 57) return `Smooth: ${full.fps.toFixed(0)} frames per second at full speed.${full.gpu && full.gpu > 14 ? ' Graphics time has little room to spare.' : ''}`;
+    const full = this.rows[0], again = this.rows.at(-1)!, rest = this.rows.slice(1, -1).filter((r) => !r.name.startsWith('Limited'));
+    const warm = again.fps < full.fps * 0.92 ? ` It slowed to ${again.fps.toFixed(0)} by the end, probably from heat, so the steps in between look slower than they are.` : '';
+    if (full.fps > 57) return `Smooth: ${full.fps.toFixed(0)} frames per second at full speed.${full.gpu && full.gpu > 14 ? ' Graphics time has little room to spare.' : ''}${warm}`;
     if (Math.abs(full.fps - 30) < 1.5 && rest.every((r) => Math.abs(r.fps - 30) < 1.5)) return 'Locked at 30 frames per second whatever is drawn. That is usually Low Power Mode, not the game.';
     const best = rest.reduce((a, b) => (b.fps > a.fps ? b : a));
-    if (best.fps < full.fps * 1.1) return `${full.fps.toFixed(0)} frames per second. Nothing tested makes much difference, so the limit is elsewhere.`;
-    return `${full.fps.toFixed(0)} frames per second. Biggest gain: "${best.name}" reaches ${best.fps.toFixed(0)}.`;
+    if (best.fps < full.fps * 1.1) return `${full.fps.toFixed(0)} frames per second. Nothing tested makes much difference, so the limit is elsewhere.${warm}`;
+    return `${full.fps.toFixed(0)} frames per second. Biggest gain: "${best.name}" reaches ${best.fps.toFixed(0)}.${warm}`;
   }
 }
 

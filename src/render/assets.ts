@@ -35,13 +35,13 @@ export async function loadAssets(renderer: THREE.WebGPURenderer, anisotropy: num
     return { color, parts };
   };
   const model = (n: string): Promise<Model> => count(retry(() => gltf.loadAsync(`assets/${n}.glb`))).then((f) => takeApart(f.scene));
-  const [surfaces, plants, macro, grassCard, bike, leather, gloveColor, gloveNormal, damage] = await Promise.all([
+  const [surfaces, plants, macro, grassCard, bike, leather, gloveColor, gloveNormal, damage, vehicles] = await Promise.all([
     Promise.all(SURFACES.map(surface)), Promise.all(PLANTS.map(plant)), tex('asphalt_macro_color'), tex('grass_card', true),
-    model('bike'), tex('leather_normal'), tex('glove_color'), tex('glove_normal'), tex('road_damage'),
+    model('bike'), tex('leather_normal'), tex('glove_color'), tex('glove_normal'), tex('road_damage'), model('vehicles'),
   ]);
   ktx.dispose();
   const byName = <K extends string, V>(keys: readonly K[], values: V[]) => Object.fromEntries(keys.map((k, i) => [k, values[i]])) as Record<K, V>;
-  return { surfaces: byName(SURFACES, surfaces), plants: byName(PLANTS, plants), macro, grassCard, damage, bike, leather, glove: { color: gloveColor, normal: gloveNormal } };
+  return { surfaces: byName(SURFACES, surfaces), plants: byName(PLANTS, plants), macro, grassCard, damage, bike, vehicles, leather, glove: { color: gloveColor, normal: gloveNormal } };
 }
 
 /** Compressed meshes store small integers plus a node transform; turn both into plain floats. */

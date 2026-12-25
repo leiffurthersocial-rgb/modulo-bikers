@@ -5,8 +5,9 @@ import type { Assets } from '../render/assets';
 import { box, clay, merge, release, rod } from './clay';
 import { CHUNK, groundY, MEDIAN_HALF, RAIL, ROAD_END, sideAt } from './layout';
 import type { Materials } from './materials';
+import { LAYER } from '../render/layers';
 import type { Frame, Road } from './road';
-import { crossesAt, overpass, powerLine } from './structures';
+import { cables, crossesAt, overpass, pylon, pylonAt } from './structures';
 
 const AHEAD = 13, BEHIND = 3;
 const NAMES = ['Harrow Flats', 'Port Ellery', 'Dunmere', 'Saltmarsh Rd', 'Kestrel Valley', 'Old Quarry', 'Westbrook', 'Marlow Bay'];
@@ -28,14 +29,14 @@ export class Scenery {
   /** Hides plants and grass, for the performance test. */ bare = false;
   /** Work in progress, done a little every frame so a new stretch of road never causes a hitch. */
   private jobs: Generator<void>[] = [];
-  constructor(private scene: THREE.Object3D, private road: Road, private assets: Assets, private materials: Materials, private lush: number) {}
+  constructor(private scene: THREE.Object3D, private road: Road, private assets: Assets, private materials: Materials, private lush: number) { pylon(); overpass(); }
 
   update(s: number, origin: THREE.Vector3, all = false, speed = 0) {
     // Fast riding smears the verge, so about half of the grass goes unseen.
     const thin = 1 - 0.55 * smoothstep(45, 75, speed);
     const now = Math.floor(s / CHUNK);
     for (const [i, c] of this.chunks) if (i < now - BEHIND || i > now + AHEAD) {
-      c.group.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); else if (o instanceof THREE.Mesh) { o.geometry.dispose(); release(o); } });
+      c.group.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); else if (o instanceof THREE.Mesh) { if (!o.geometry.userData.shared) o.geometry.dispose(); release(o); } });
       this.scene.remove(c.group);
       this.chunks.delete(i);
     }
@@ -122,14 +123,30 @@ export class Scenery {
       solid.push(box(0.3, 0.12, 0.7, tip[0], tip[1], tip[2], 0x3a3d40, 0, -this.road.heading(s) + Math.PI / 2));
     }
     yield;
-    solid.push(...powerLine(index, place));
+    const spot = pylonAt(index, place);
+    if (spot) {
+      const mesh = new THREE.Mesh(pylon(), clay);
+      mesh.position.set(...(spot as [number, number, number]));
+      mesh.rotation.y = -this.road.heading(s0);
+      mesh.castShadow = mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    solid.push(...cables(index, place));
+    yield;
     if (crossesAt(index)) {
-      const over = overpass(s0 + 50, this.road.heading(s0 + 50), place);
-      concrete.push(...over.concrete); solid.push(...over.beams); fields.push(...over.banks);
+      const over = overpass(), at = place(s0 + 50, 0, 0) as [number, number, number], m = this.materials;
+      for (const [g, look] of [[over.concrete, m.concrete], [over.beams, clay], [over.banks, m.ground]] as [THREE.BufferGeometry, THREE.Material][]) {
+        const mesh = new THREE.Mesh(g, look);
+        mesh.position.set(...at);
+        mesh.rotation.y = -this.road.heading(s0 + 50);
+        mesh.castShadow = mesh.receiveShadow = true;
+        group.add(mesh);
+      }
     }
     yield;
     if (index % 9 === 6) this.gantry(group, solid, s0 + 50, place, index);
 
+    yield;
     const add = (parts: THREE.BufferGeometry[], material: THREE.Material, cast: boolean) => {
       if (!parts.length) return;
       const mesh = new THREE.Mesh(parts.length > 1 ? mergeGeometries(parts)! : parts[0], material);
@@ -142,6 +159,7 @@ export class Scenery {
     add(fields, m.ground, false);
     add(concrete, m.concrete, true);
     add(rails, m.steel, true);
+    yield;
     if (solid.length) add([merge(solid)], clay, true);
     group.visible = true;
     yield* this.plants(lods, index, place);
@@ -218,11 +236,19 @@ export class Scenery {
       lods.forEach((group, lod) => {
         const mesh = new THREE.InstancedMesh(this.assets.plants[scan].parts.get(`${part}_lod${lod}`)!, this.materials.plants[scan], lists[i].length);
         lists[i].forEach((x, j) => mesh.setMatrixAt(j, x));
-        mesh.castShadow = lod < 2 && (i < TREES.length || lod === 0); // the furthest level is beyond the shadows
         mesh.receiveShadow = true;
         mesh.renderOrder = 1; // after everything solid
         mesh.computeBoundingSphere();
         group.add(mesh);
+        // Shadows blur away fine detail, so the next lighter version casts them, unseen by the camera. They used to
+        // cost twice as much as the plants themselves. The furthest level is beyond the shadows.
+        if (lod === 2 || (lod === 1 && i >= TREES.length)) return;
+        const cast = new THREE.InstancedMesh(this.assets.plants[scan].parts.get(`${part}_lod${lod + 1}`)!, this.materials.plants[scan], lists[i].length);
+        cast.instanceMatrix = mesh.instanceMatrix;
+        cast.castShadow = true;
+        cast.layers.set(LAYER.hidden); cast.layers.enable(LAYER.far);
+        cast.computeBoundingSphere();
+        group.add(cast);
       });
     }
   }

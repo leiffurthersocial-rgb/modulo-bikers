@@ -32,6 +32,8 @@ export class Traffic {
   ours: Vehicle[] = [];
   oncoming: Vehicle[] = [];
   private roll = 1;
+  /** The same number gives the same traffic again. */
+  reseed(n: number) { this.roll = n; }
   private rnd() { return hash(this.roll++, 77); }
 
   private spawn(v: Vehicle, s: number, avoid: Vehicle[]) {

@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { attribute, float } from 'three/tsl';
+import { attribute, cameraViewMatrix, float, mrt, positionWorld, smoothstep, uv, vec4, velocity } from 'three/tsl';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
-// PLACEHOLDER MODELS: vehicles, bike and rider are still simple built shapes. They get plausible surface
-// finishes here, and detailed models in a later milestone.
+type N = any;
+// Simple built shapes with plain finishes: poles, gantries, pylons and railings.
 export const clay = new THREE.MeshPhysicalNodeMaterial({ vertexColors: true, side: THREE.DoubleSide });
 clay.roughnessNode = attribute('finish', 'vec3').x;
 clay.metalnessNode = attribute('finish', 'vec3').y;
@@ -73,19 +73,16 @@ export function contactShadow(width: number, length: number) {
   return m;
 }
 const shadowPlane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-let shadowMat: THREE.MeshBasicMaterial | undefined;
-function shadowMaterial() {
+let shadowMat: THREE.MeshBasicNodeMaterial | undefined;
+/** Soft dark patch on the road. It moves with the car, but what shows through it is road, so it blurs like road. */
+export function shadowMaterial() {
   if (shadowMat) return shadowMat;
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d')!, d = g.createImageData(64, 64);
-  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
-    const edge = (n: number) => Math.min(1, Math.max(0, (1 - Math.abs(n / 31.5 - 1)) / 0.42));
-    const a = edge(x) * edge(y);
-    d.data[(y * 64 + x) * 4 + 3] = 205 * a * a * (3 - 2 * a);
-  }
-  g.putImageData(d, 0, 0);
-  return (shadowMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  const m = new THREE.MeshBasicNodeMaterial({ color: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  const from: N = uv().sub(0.5).abs().mul(2), v = velocity as N;
+  m.opacityNode = smoothstep(1, 0.2, from.x).mul(smoothstep(1, 0.6, from.y)).mul(0.85);
+  const at: N = vec4(positionWorld, 1), now: N = v.currentProjectionMatrix.mul(cameraViewMatrix).mul(at), then: N = v.previousProjectionMatrix.mul(v.previousCameraViewMatrix).mul(at);
+  m.mrtNode = mrt({ velocity: now.xy.div(now.w).sub(then.xy.div(then.w)) });
+  return (shadowMat = m);
 }
 
 /** Lets the renderer forget a mesh. Without this it keeps its own record of every mesh it ever drew. */
